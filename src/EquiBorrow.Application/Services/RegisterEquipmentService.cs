@@ -24,15 +24,15 @@ public sealed class RegisterEquipmentService
         var normalizedDescription = NormalizeOptional(description);
 
         if (normalizedIdentifier.Length == 0)
-            return OperationResult<Equipment>.Rejected("Equipment identifier is required.");
+            return OperationResult<Equipment>.Invalid("Equipment identifier is required.");
         if (normalizedIdentifier.Length > 50)
-            return OperationResult<Equipment>.Rejected("Equipment identifier must be 50 characters or fewer.");
+            return OperationResult<Equipment>.Invalid("Equipment identifier must be 50 characters or fewer.");
         if (normalizedName.Length == 0)
-            return OperationResult<Equipment>.Rejected("Name is required.");
+            return OperationResult<Equipment>.Invalid("Name is required.");
         if (normalizedName.Length > 200)
-            return OperationResult<Equipment>.Rejected("Name must be 200 characters or fewer.");
+            return OperationResult<Equipment>.Invalid("Name must be 200 characters or fewer.");
         if (normalizedDescription?.Length > 500)
-            return OperationResult<Equipment>.Rejected("Description must be 500 characters or fewer.");
+            return OperationResult<Equipment>.Invalid("Description must be 500 characters or fewer.");
 
         var duplicateMessage = $"Equipment with identifier {normalizedIdentifier} already exists.";
         try

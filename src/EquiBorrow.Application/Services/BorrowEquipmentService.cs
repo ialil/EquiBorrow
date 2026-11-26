@@ -31,18 +31,18 @@ public sealed class BorrowEquipmentService
             await using var unitOfWork = _unitOfWorkFactory.Create();
             var student = await unitOfWork.Students.GetByIdForUpdateAsync(studentId, cancellationToken);
             if (student is null)
-                return OperationResult<BorrowingDetails>.Rejected("Student was not found.");
+                return OperationResult<BorrowingDetails>.NotFound("Student was not found.");
             if (!student.IsActive)
                 return OperationResult<BorrowingDetails>.Rejected($"{student.StudentNumber} — {student.Name} is restricted from borrowing.");
 
             var equipment = await unitOfWork.Equipment.GetByIdForUpdateAsync(equipmentId, cancellationToken);
             if (equipment is null)
-                return OperationResult<BorrowingDetails>.Rejected("Equipment was not found.");
+                return OperationResult<BorrowingDetails>.NotFound("Equipment was not found.");
             if (!equipment.IsAvailable)
                 return OperationResult<BorrowingDetails>.Rejected("Equipment is currently unavailable.");
 
             if (expectedReturnDate <= today)
-                return OperationResult<BorrowingDetails>.Rejected("Expected return date must be later than today.");
+                return OperationResult<BorrowingDetails>.Invalid("Expected return date must be later than today.");
 
             var activeCount = await unitOfWork.Borrowings.GetActiveCountByStudentAsync(studentId, cancellationToken);
             if (activeCount >= BorrowingRules.MaxActiveBorrowings)

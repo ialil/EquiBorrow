@@ -28,10 +28,10 @@ public sealed class CheckOutMultipleEquipmentService
     {
         var requestedIds = equipmentIds.ToArray();
         if (requestedIds.Distinct().Count() != requestedIds.Length)
-            return OperationResult<IReadOnlyList<BorrowingDetails>>.Rejected("The same item was selected more than once.");
+            return OperationResult<IReadOnlyList<BorrowingDetails>>.Invalid("The same item was selected more than once.");
 
         if (requestedIds.Length < 2)
-            return OperationResult<IReadOnlyList<BorrowingDetails>>.Rejected("Select at least two different items.");
+            return OperationResult<IReadOnlyList<BorrowingDetails>>.Invalid("Select at least two different items.");
 
         var today = DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
         try
@@ -39,17 +39,17 @@ public sealed class CheckOutMultipleEquipmentService
             await using var unitOfWork = _unitOfWorkFactory.Create();
             var student = await unitOfWork.Students.GetByIdForUpdateAsync(studentId, cancellationToken);
             if (student is null)
-                return OperationResult<IReadOnlyList<BorrowingDetails>>.Rejected("Student was not found.");
+                return OperationResult<IReadOnlyList<BorrowingDetails>>.NotFound("Student was not found.");
             if (!student.IsActive)
                 return OperationResult<IReadOnlyList<BorrowingDetails>>.Rejected(
                     $"{student.StudentNumber} — {student.Name} is restricted from borrowing.");
 
             if (expectedReturnDate <= today)
-                return OperationResult<IReadOnlyList<BorrowingDetails>>.Rejected("Expected return date must be later than today.");
+                return OperationResult<IReadOnlyList<BorrowingDetails>>.Invalid("Expected return date must be later than today.");
 
             var equipment = await unitOfWork.Equipment.GetByIdsForUpdateAsync(requestedIds, cancellationToken);
             if (equipment.Count != requestedIds.Length)
-                return OperationResult<IReadOnlyList<BorrowingDetails>>.Stale(
+                return OperationResult<IReadOnlyList<BorrowingDetails>>.StaleNotFound(
                     "One or more selected items no longer exist. The list was refreshed.");
 
             var equipmentById = equipment.ToDictionary(item => item.Id);

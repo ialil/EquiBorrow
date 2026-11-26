@@ -25,7 +25,7 @@ public sealed class ReturnEquipmentService
             await using var unitOfWork = _unitOfWorkFactory.Create();
             var borrowing = await unitOfWork.Borrowings.GetByIdForUpdateAsync(borrowingId, cancellationToken);
             if (borrowing is null)
-                return OperationResult.Stale("The borrowing no longer exists. Refresh the data.");
+                return OperationResult.StaleNotFound("The borrowing no longer exists. Refresh the data.");
             if (borrowing.Status == BorrowingStatus.Returned)
                 return OperationResult.Rejected("This borrowing has already been returned.");
             if (today < borrowing.BorrowDate)
@@ -33,7 +33,7 @@ public sealed class ReturnEquipmentService
 
             var equipment = await unitOfWork.Equipment.GetByIdForUpdateAsync(borrowing.EquipmentId, cancellationToken);
             if (equipment is null)
-                return OperationResult.Stale("The equipment record no longer exists. Refresh the data.");
+                return OperationResult.StaleNotFound("The equipment record no longer exists. Refresh the data.");
 
             borrowing.MarkAsReturned(today);
             equipment.IsAvailable = true;

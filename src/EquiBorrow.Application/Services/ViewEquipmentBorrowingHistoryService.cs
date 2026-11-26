@@ -19,7 +19,7 @@ public sealed class ViewEquipmentBorrowingHistoryService
         {
             await using var unitOfWork = _unitOfWorkFactory.Create();
             if (await unitOfWork.Equipment.GetByIdAsync(equipmentId, cancellationToken) is null)
-                return OperationResult<IReadOnlyList<BorrowingDetails>>.Stale("That equipment item no longer exists. Select another item.");
+                return OperationResult<IReadOnlyList<BorrowingDetails>>.StaleNotFound("That equipment item no longer exists. Select another item.");
 
             var history = await unitOfWork.Borrowings.GetHistoryByEquipmentAsync(equipmentId, cancellationToken);
             return OperationResult<IReadOnlyList<BorrowingDetails>>.Succeeded(history, $"Loaded {history.Count} borrowing history records.");

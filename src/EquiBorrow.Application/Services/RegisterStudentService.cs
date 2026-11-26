@@ -24,15 +24,15 @@ public sealed class RegisterStudentService
         var normalizedContact = NormalizeOptional(contact);
 
         if (normalizedNumber.Length == 0)
-            return OperationResult<Student>.Rejected("Student number is required.");
+            return OperationResult<Student>.Invalid("Student number is required.");
         if (normalizedNumber.Length > 50)
-            return OperationResult<Student>.Rejected("Student number must be 50 characters or fewer.");
+            return OperationResult<Student>.Invalid("Student number must be 50 characters or fewer.");
         if (normalizedName.Length == 0)
-            return OperationResult<Student>.Rejected("Full name is required.");
+            return OperationResult<Student>.Invalid("Full name is required.");
         if (normalizedName.Length > 200)
-            return OperationResult<Student>.Rejected("Full name must be 200 characters or fewer.");
+            return OperationResult<Student>.Invalid("Full name must be 200 characters or fewer.");
         if (normalizedContact?.Length > 200)
-            return OperationResult<Student>.Rejected("Contact must be 200 characters or fewer.");
+            return OperationResult<Student>.Invalid("Contact must be 200 characters or fewer.");
 
         var duplicateMessage = $"A student with number {normalizedNumber} already exists.";
         try
