@@ -577,3 +577,7 @@ Views and ViewModels never use a DbContext or SQL. Only `Program.cs` reads the c
 - **Results:** services return an `OperationResult` (succeeded, rejected, stale, failed or unknown outcome), so ViewModels show messages without handling database exceptions.
 
 changes; application and UI that use repository interfaces should remain unchanged (aside from any provider-specific features you used).
+
+## Laboratory Activity 5 - REST API and desktop client
+Setup, endpoints, tests, architecture decisions and the baseline record: see [docs/LAB5.md](docs/LAB5.md).
+

@@ -5,7 +5,7 @@ using System.IO;
 using System.Threading.Tasks;
 using EquiBorrow.Application;
 using EquiBorrow.Application.Interfaces;
-using EquiBorrow.Application.Services;
+using EquiBorrow.UI.Api;
 
 namespace EquiBorrow.UI.ViewModels;
 

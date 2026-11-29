@@ -1,12 +1,9 @@
 using Avalonia;
 using Avalonia.ReactiveUI;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.EntityFrameworkCore;
-using EquiBorrow.Infrastructure.Persistence;
 using EquiBorrow.Application.Interfaces;
-using EquiBorrow.Application.Services;
+using EquiBorrow.UI.Api;
 using EquiBorrow.UI.ViewModels;
-
 
 namespace EquiBorrow.UI;
 
@@ -18,34 +15,18 @@ public static class Program
             .UseReactiveUI()
             .LogToTrace();
 
-        public static void Main(string[] args)
+    public static void Main(string[] args)
     {
         var services = new ServiceCollection();
 
-        System.IO.Directory.CreateDirectory("logs");
-
-        var interceptor = new EquiBorrow.Infrastructure.Sql.EfCommandLoggingInterceptor();
-
-        string connectionString;
-        try
+        // The desktop application is an HTTP client: no database, no EF Core, no connection string.
+        var http = new HttpClient
         {
-            connectionString = ConnectionStringResolver.Resolve();
-        }
-        catch (InvalidOperationException ex)
-        {
-            Console.Error.WriteLine(ex.Message);
-            return;
-        }
+            BaseAddress = ApiSettings.ResolveBaseUri(),
+            Timeout = TimeSpan.FromSeconds(15)
+        };
+        services.AddSingleton(new ApiClient(http));
 
-        // One short-lived DbContext per unit of work.
-        services.AddDbContextFactory<EquipmentBorrowingDbContext>(options =>
-            options.UseNpgsql(connectionString)
-                   .LogTo(s => System.IO.File.AppendAllText(System.IO.Path.Combine("logs", "ef.log"), s + Environment.NewLine), Microsoft.Extensions.Logging.LogLevel.Information)
-                   .AddInterceptors(interceptor)
-            );
-
-        services.AddSingleton<IUnitOfWorkFactory, EfUnitOfWorkFactory>();
-        services.AddSingleton(TimeProvider.System);
         services.AddTransient<BorrowEquipmentService>();
         services.AddTransient<CheckOutMultipleEquipmentService>();
         services.AddTransient<ReturnEquipmentService>();
@@ -61,7 +42,7 @@ public static class Program
         services.AddTransient<SearchBorrowingsService>();
         services.AddTransient<ViewStudentBorrowingHistoryService>();
         services.AddTransient<ViewEquipmentBorrowingHistoryService>();
-        services.AddSingleton<IInspectionService, EquiBorrow.Infrastructure.Sql.SqlInspector>();
+        services.AddSingleton<IInspectionService, ApiInspectionService>();
 
         services.AddTransient<MainViewModel>();
         services.AddTransient<StudentHistoryViewModel>();
@@ -79,20 +60,6 @@ public static class Program
 
         var serviceProvider = services.BuildServiceProvider();
         App.ServiceProvider = serviceProvider;
-
-        // Apply migrations and seed once (only into an empty database).
-        try
-        {
-            DatabaseInitializer.InitializeAsync(
-                serviceProvider.GetRequiredService<IDbContextFactory<EquipmentBorrowingDbContext>>())
-                .GetAwaiter().GetResult();
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine("Could not initialize the PostgreSQL database: " + ex.Message);
-            System.IO.File.AppendAllText(System.IO.Path.Combine("logs", "startup.log"), DateTime.Now + " " + ex + Environment.NewLine);
-            return;
-        }
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }

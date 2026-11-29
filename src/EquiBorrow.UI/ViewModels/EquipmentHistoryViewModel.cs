@@ -2,7 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using EquiBorrow.Application;
-using EquiBorrow.Application.Services;
+using EquiBorrow.UI.Api;
 using EquiBorrow.Domain;
 
 namespace EquiBorrow.UI.ViewModels;

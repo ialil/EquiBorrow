@@ -30,11 +30,12 @@ builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadReq
 
 builder.Services.AddOpenApi();
 
-// A short-lived DbContext per unit of work (never shared across overlapping async requests).
+// Test-only fault seam: refused unless the database name contains "test".
 var faultMode = builder.Configuration["Fault:Mode"];
 if (!string.IsNullOrEmpty(faultMode) && !TestDatabaseGuard.IsTestDatabase(connectionString))
     throw new InvalidOperationException("Fault injection is only allowed on a database whose name contains 'test'.");
 
+// A short-lived DbContext per unit of work (never shared across overlapping async requests).
 builder.Services.AddDbContextFactory<EquipmentBorrowingDbContext>(options =>
 {
     options.UseNpgsql(connectionString);
@@ -70,22 +71,21 @@ builder.Services.AddTransient<GetBorrowingService>();
 
 var app = builder.Build();
 
-// Apply migrations at startup, but never stop the API if the database is down:
-// database routes then return a safe 500 until it is reachable again.
+// Apply migrations and insert the sample data once (only into an EMPTY database), but never stop the API
+// if the database is down: database routes then return a safe 500 until it is reachable again.
 try
 {
     var contextFactory = app.Services.GetRequiredService<IDbContextFactory<EquipmentBorrowingDbContext>>();
-    await using var db = await contextFactory.CreateDbContextAsync();
-    await db.Database.MigrateAsync();
+    await DatabaseInitializer.InitializeAsync(contextFactory);
 }
 catch (Exception ex)
 {
     app.Logger.LogWarning(
-        "Database migration at startup failed ({ExceptionType}). The API is running; database routes return 500 until the database is reachable.",
+        "Database initialization at startup failed ({ExceptionType}). The API is running; database routes return 500 until the database is reachable.",
         ex.GetType().Name);
 }
 
-if (string.Equals(builder.Configuration["Fault:Mode"], "AfterWriteBeforeCommit", StringComparison.OrdinalIgnoreCase))
+if (string.Equals(faultMode, "AfterWriteBeforeCommit", StringComparison.OrdinalIgnoreCase))
     app.Logger.LogWarning("FAULT INJECTION ENABLED: every transaction fails just before COMMIT (test database only).");
 
 // Maintenance command:  dotnet run --project src/EquiBorrow.Api -- --reset-test-data
