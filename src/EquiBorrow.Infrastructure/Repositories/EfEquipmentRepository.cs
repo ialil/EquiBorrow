@@ -25,19 +25,26 @@ public sealed class EfEquipmentRepository : IEquipmentRepository
         EfPersistenceExecutor.ExecuteAsync(() =>
             _db.Equipment.AsNoTracking().SingleOrDefaultAsync(equipment => equipment.Id == id, cancellationToken));
 
-    public Task<Equipment?> GetByIdForUpdateAsync(int id, CancellationToken cancellationToken = default) =>
-        EfPersistenceExecutor.ExecuteAsync(() =>
-            _db.Equipment.SingleOrDefaultAsync(equipment => equipment.Id == id, cancellationToken));
+    public async Task<Equipment?> GetByIdForUpdateAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var equipmentItems = await EfPersistenceExecutor.ExecuteAsync<IReadOnlyList<Equipment>>(async () =>
+            await _db.Equipment
+                .FromSqlInterpolated($"SELECT * FROM \"Equipment\" WHERE \"Id\" = {id} FOR UPDATE")
+                .ToListAsync(cancellationToken));
+        return equipmentItems.SingleOrDefault();
+    }
 
     public async Task<IReadOnlyList<Equipment>> GetByIdsForUpdateAsync(IEnumerable<int> ids, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ids);
         cancellationToken.ThrowIfCancellationRequested();
-        var idList = ids.Distinct().ToArray();
+        var idList = ids.Distinct().OrderBy(id => id).ToArray();
         if (idList.Length == 0)
             return Array.Empty<Equipment>();
         return await EfPersistenceExecutor.ExecuteAsync<IReadOnlyList<Equipment>>(async () =>
-            await _db.Equipment.Where(equipment => Enumerable.Contains(idList, equipment.Id)).ToListAsync(cancellationToken));
+            await _db.Equipment
+                .FromSqlInterpolated($"SELECT * FROM \"Equipment\" WHERE \"Id\" = ANY ({idList}) ORDER BY \"Id\" FOR UPDATE")
+                .ToListAsync(cancellationToken));
     }
 
     public Task<bool> ExistsByIdentifierAsync(string identifier, int? excludeId = null, CancellationToken cancellationToken = default)

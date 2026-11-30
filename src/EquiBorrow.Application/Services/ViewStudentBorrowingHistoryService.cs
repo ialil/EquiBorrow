@@ -19,7 +19,7 @@ public sealed class ViewStudentBorrowingHistoryService
         {
             await using var unitOfWork = _unitOfWorkFactory.Create();
             if (await unitOfWork.Students.GetByIdAsync(studentId, cancellationToken) is null)
-                return OperationResult<IReadOnlyList<BorrowingDetails>>.Stale("That student no longer exists. Select another student.");
+                return OperationResult<IReadOnlyList<BorrowingDetails>>.Stale("That student no longer exists. Select another student.", ResultKind.NotFound);
 
             var history = await unitOfWork.Borrowings.GetHistoryByStudentAsync(studentId, cancellationToken);
             return OperationResult<IReadOnlyList<BorrowingDetails>>.Succeeded(history, $"Loaded {history.Count} borrowing history records.");

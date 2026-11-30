@@ -28,6 +28,7 @@ public sealed class UpdateEquipmentService
         try
         {
             await using var unitOfWork = _unitOfWorkFactory.Create();
+            await unitOfWork.BeginTransactionAsync(cancellationToken);
             var equipment = await unitOfWork.Equipment.GetByIdForUpdateAsync(equipmentId, cancellationToken);
             if (equipment is null)
                 return OperationResult<Equipment>.Stale("Equipment no longer exists. The list was refreshed.");
@@ -39,15 +40,15 @@ public sealed class UpdateEquipmentService
             normalizedDescription = NormalizeOptional(description);
 
             if (normalizedIdentifier.Length == 0)
-                return OperationResult<Equipment>.Rejected("Equipment identifier is required.");
+                return OperationResult<Equipment>.Rejected("Equipment identifier is required.", ResultKind.Invalid);
             if (normalizedIdentifier.Length > 50)
-                return OperationResult<Equipment>.Rejected("Equipment identifier must be 50 characters or fewer.");
+                return OperationResult<Equipment>.Rejected("Equipment identifier must be 50 characters or fewer.", ResultKind.Invalid);
             if (normalizedName.Length == 0)
-                return OperationResult<Equipment>.Rejected("Name is required.");
+                return OperationResult<Equipment>.Rejected("Name is required.", ResultKind.Invalid);
             if (normalizedName.Length > 200)
-                return OperationResult<Equipment>.Rejected("Name must be 200 characters or fewer.");
+                return OperationResult<Equipment>.Rejected("Name must be 200 characters or fewer.", ResultKind.Invalid);
             if (normalizedDescription?.Length > 500)
-                return OperationResult<Equipment>.Rejected("Description must be 500 characters or fewer.");
+                return OperationResult<Equipment>.Rejected("Description must be 500 characters or fewer.", ResultKind.Invalid);
 
             var duplicateMessage = $"Equipment with identifier {normalizedIdentifier} already exists.";
             if (await unitOfWork.Equipment.ExistsByIdentifierAsync(normalizedIdentifier, equipment.Id, cancellationToken))

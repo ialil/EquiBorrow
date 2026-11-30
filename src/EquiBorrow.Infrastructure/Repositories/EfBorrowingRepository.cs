@@ -27,9 +27,14 @@ public sealed class EfBorrowingRepository : IBorrowingRepository
         _db.Borrowings.AddRange(borrowings);
     }
 
-    public Task<Borrowing?> GetByIdForUpdateAsync(int id, CancellationToken cancellationToken = default) =>
-        EfPersistenceExecutor.ExecuteAsync(() =>
-            _db.Borrowings.SingleOrDefaultAsync(borrowing => borrowing.Id == id, cancellationToken));
+    public async Task<Borrowing?> GetByIdForUpdateAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var borrowings = await EfPersistenceExecutor.ExecuteAsync<IReadOnlyList<Borrowing>>(async () =>
+            await _db.Borrowings
+                .FromSqlInterpolated($"SELECT * FROM \"Borrowings\" WHERE \"Id\" = {id} FOR UPDATE")
+                .ToListAsync(cancellationToken));
+        return borrowings.SingleOrDefault();
+    }
 
     public Task<int> GetActiveCountByStudentAsync(int studentId, CancellationToken cancellationToken = default) =>
         EfPersistenceExecutor.ExecuteAsync(() =>

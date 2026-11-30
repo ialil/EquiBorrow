@@ -28,6 +28,7 @@ public sealed class EfUnitOfWorkFactory : IUnitOfWorkFactory
 public sealed class EfUnitOfWork : IUnitOfWork
 {
     private readonly EquipmentBorrowingDbContext _db;
+    private IDbContextTransaction? _transaction;
     private bool _committed;
 
     public EfUnitOfWork(EquipmentBorrowingDbContext db)
@@ -42,21 +43,32 @@ public sealed class EfUnitOfWork : IUnitOfWork
     public IEquipmentRepository Equipment { get; }
     public IBorrowingRepository Borrowings { get; }
 
-    public async Task CommitAsync(CancellationToken cancellationToken = default)
+    public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
     {
         if (_committed)
             throw new InvalidOperationException("This unit of work has already been committed.");
+        if (_transaction is not null)
+            return;
 
-        IDbContextTransaction transaction;
         try
         {
-            transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+            _transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
         }
         catch (Exception ex)
         {
             throw PersistenceExceptionTranslator.ToKnownFailure(ex);
         }
+    }
 
+    public async Task CommitAsync(CancellationToken cancellationToken = default)
+    {
+        if (_committed)
+            throw new InvalidOperationException("This unit of work has already been committed.");
+        if (_transaction is null)
+            await BeginTransactionAsync(cancellationToken);
+
+        var transaction = _transaction ?? throw new InvalidOperationException("The transaction could not be started.");
+        _transaction = null;
         await using (transaction)
         {
             try
@@ -94,7 +106,15 @@ public sealed class EfUnitOfWork : IUnitOfWork
         }
     }
 
-    public ValueTask DisposeAsync() => _db.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        if (_transaction is not null)
+        {
+            await _transaction.DisposeAsync();
+            _transaction = null;
+        }
+        await _db.DisposeAsync();
+    }
 }
 
 internal static class PersistenceExceptionTranslator

@@ -23,9 +23,10 @@ public sealed class ReturnEquipmentService
         try
         {
             await using var unitOfWork = _unitOfWorkFactory.Create();
+            await unitOfWork.BeginTransactionAsync(cancellationToken);
             var borrowing = await unitOfWork.Borrowings.GetByIdForUpdateAsync(borrowingId, cancellationToken);
             if (borrowing is null)
-                return OperationResult.Stale("The borrowing no longer exists. Refresh the data.");
+                return OperationResult.Stale("The borrowing no longer exists. Refresh the data.", ResultKind.NotFound);
             if (borrowing.Status == BorrowingStatus.Returned)
                 return OperationResult.Rejected("This borrowing has already been returned.");
             if (today < borrowing.BorrowDate)

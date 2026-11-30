@@ -8,7 +8,7 @@ using EquiBorrow.Domain;
 namespace EquiBorrow.UI.Api;
 
 /// <summary>One HTTP exchange. NoResponse = the API never answered (not running, wrong address, timeout).</summary>
-public sealed record ApiResponse(int Status, string Body, bool NoResponse, string Message);
+public sealed record ApiResponse(int Status, string Body, bool NoResponse, string Message, bool OutcomeUnknown = false);
 
 /// <summary>The only way the desktop application talks to the system: HTTP + JSON, always async.</summary>
 public sealed class ApiClient
@@ -40,15 +40,26 @@ public sealed class ApiClient
         }
         catch (TaskCanceledException)
         {
+            var unknown = IsWrite(method);
             return new ApiResponse(0, string.Empty, true,
-                $"The EquiBorrow API at {BaseUri} did not answer in time. Check that it is running, then retry.");
+                unknown
+                    ? "The API connection ended before the write result was confirmed. Refresh and verify the result before retrying."
+                    : $"The EquiBorrow API at {BaseUri} did not answer in time. Check that it is running, then retry.",
+                unknown);
         }
         catch (HttpRequestException)
         {
+            var unknown = IsWrite(method);
             return new ApiResponse(0, string.Empty, true,
-                $"Cannot reach the EquiBorrow API at {BaseUri}. Check that the API is running, then retry.");
+                unknown
+                    ? "The API connection ended before the write result was confirmed. Refresh and verify the result before retrying."
+                    : $"Cannot reach the EquiBorrow API at {BaseUri}. Check that the API is running, then retry.",
+                unknown);
         }
     }
+
+    private static bool IsWrite(HttpMethod method) =>
+        method != HttpMethod.Get && method != HttpMethod.Head && method != HttpMethod.Options;
 }
 
 // ---- JSON shapes published by the API ----
@@ -84,7 +95,9 @@ internal static class ApiResults
     private static (OperationOutcome Outcome, ResultKind Kind, string Message) Describe(ApiResponse r)
     {
         if (r.NoResponse)
-            return (OperationOutcome.Failed, ResultKind.None, r.Message);
+            return r.OutcomeUnknown
+                ? (OperationOutcome.UnknownOutcome, ResultKind.None, r.Message)
+                : (OperationOutcome.Failed, ResultKind.None, r.Message);
 
         string code = string.Empty, message = string.Empty;
         try

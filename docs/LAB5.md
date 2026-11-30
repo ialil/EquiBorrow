@@ -45,10 +45,13 @@ dotnet run --project src/EquiBorrow.Api -- --reset-test-data # (re)loads S1-S4 /
 The reset and the fault hook refuse to run on any database whose name does not contain `test`.
 
 ## Running the acceptance tests
-```
+```powershell
 . .\scripts\Use-TestDb.ps1
-.\scripts\Run-Tests.ps1          # T01-T06 and the API side of T08; writes docs\evidence\T0x.md and summary.md
+.\scripts\Run-Tests.ps1          # legacy HTTP evidence runner, then the xUnit integration suite
 ```
+
+The xUnit suite is in `tests/EquiBorrow.Tests` and can also be run with `dotnet test EquiBorrow.slnx` after loading `Use-TestDb.ps1`. Its fixture requires a connection string whose database name contains `test`, connects only to PostgreSQL's `postgres` maintenance database to create a uniquely named `equiborrow_test_<guid>` database, applies migrations and seeds it, then drops only that generated database. It never uses the configured test database's application tables. The configured PostgreSQL user needs `CREATEDB`; if creation fails, test setup stops before touching application data.
+
 T07 and the desktop side of T08 are manual: see `docs/test-execution-record.md`.
 
 ## Endpoint contract (API-01..16)

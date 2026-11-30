@@ -24,9 +24,14 @@ public sealed class EfStudentRepository : IStudentRepository
         EfPersistenceExecutor.ExecuteAsync(() =>
             _db.Students.AsNoTracking().SingleOrDefaultAsync(student => student.Id == id, cancellationToken));
 
-    public Task<Student?> GetByIdForUpdateAsync(int id, CancellationToken cancellationToken = default) =>
-        EfPersistenceExecutor.ExecuteAsync(() =>
-            _db.Students.SingleOrDefaultAsync(student => student.Id == id, cancellationToken));
+    public async Task<Student?> GetByIdForUpdateAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var students = await EfPersistenceExecutor.ExecuteAsync<IReadOnlyList<Student>>(async () =>
+            await _db.Students
+                .FromSqlInterpolated($"SELECT * FROM \"Students\" WHERE \"Id\" = {id} FOR UPDATE")
+                .ToListAsync(cancellationToken));
+        return students.SingleOrDefault();
+    }
 
     public Task<bool> ExistsByNumberAsync(string number, int? excludeId = null, CancellationToken cancellationToken = default)
     {

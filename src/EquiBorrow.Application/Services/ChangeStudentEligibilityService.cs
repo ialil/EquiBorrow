@@ -20,6 +20,7 @@ public sealed class ChangeStudentEligibilityService
         try
         {
             await using var unitOfWork = _unitOfWorkFactory.Create();
+            await unitOfWork.BeginTransactionAsync(cancellationToken);
             var student = await unitOfWork.Students.GetByIdForUpdateAsync(studentId, cancellationToken);
             if (student is null)
                 return OperationResult<Student>.Stale("Student no longer exists. The list was refreshed.");

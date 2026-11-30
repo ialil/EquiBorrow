@@ -28,6 +28,7 @@ public sealed class UpdateStudentService
         try
         {
             await using var unitOfWork = _unitOfWorkFactory.Create();
+            await unitOfWork.BeginTransactionAsync(cancellationToken);
             var student = await unitOfWork.Students.GetByIdForUpdateAsync(studentId, cancellationToken);
             if (student is null)
                 return OperationResult<Student>.Stale("Student no longer exists. The list was refreshed.");
@@ -39,15 +40,15 @@ public sealed class UpdateStudentService
             normalizedContact = NormalizeOptional(contact);
 
             if (normalizedNumber.Length == 0)
-                return OperationResult<Student>.Rejected("Student number is required.");
+                return OperationResult<Student>.Rejected("Student number is required.", ResultKind.Invalid);
             if (normalizedNumber.Length > 50)
-                return OperationResult<Student>.Rejected("Student number must be 50 characters or fewer.");
+                return OperationResult<Student>.Rejected("Student number must be 50 characters or fewer.", ResultKind.Invalid);
             if (normalizedName.Length == 0)
-                return OperationResult<Student>.Rejected("Full name is required.");
+                return OperationResult<Student>.Rejected("Full name is required.", ResultKind.Invalid);
             if (normalizedName.Length > 200)
-                return OperationResult<Student>.Rejected("Full name must be 200 characters or fewer.");
+                return OperationResult<Student>.Rejected("Full name must be 200 characters or fewer.", ResultKind.Invalid);
             if (normalizedContact?.Length > 200)
-                return OperationResult<Student>.Rejected("Contact must be 200 characters or fewer.");
+                return OperationResult<Student>.Rejected("Contact must be 200 characters or fewer.", ResultKind.Invalid);
 
             var duplicateMessage = $"A student with number {normalizedNumber} already exists.";
             if (await unitOfWork.Students.ExistsByNumberAsync(normalizedNumber, student.Id, cancellationToken))

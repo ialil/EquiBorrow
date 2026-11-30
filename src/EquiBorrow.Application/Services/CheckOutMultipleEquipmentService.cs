@@ -37,15 +37,16 @@ public sealed class CheckOutMultipleEquipmentService
         try
         {
             await using var unitOfWork = _unitOfWorkFactory.Create();
+            await unitOfWork.BeginTransactionAsync(cancellationToken);
             var student = await unitOfWork.Students.GetByIdForUpdateAsync(studentId, cancellationToken);
             if (student is null)
-                return OperationResult<IReadOnlyList<BorrowingDetails>>.Rejected("Student was not found.");
+                return OperationResult<IReadOnlyList<BorrowingDetails>>.Rejected("Student was not found.", ResultKind.NotFound);
             if (!student.IsActive)
                 return OperationResult<IReadOnlyList<BorrowingDetails>>.Rejected(
                     $"{student.StudentNumber} — {student.Name} is restricted from borrowing.");
 
             if (expectedReturnDate <= today)
-                return OperationResult<IReadOnlyList<BorrowingDetails>>.Rejected("Expected return date must be later than today.");
+                return OperationResult<IReadOnlyList<BorrowingDetails>>.Rejected("Expected return date must be later than today.", ResultKind.Invalid);
 
             var equipment = await unitOfWork.Equipment.GetByIdsForUpdateAsync(requestedIds, cancellationToken);
             if (equipment.Count != requestedIds.Length)

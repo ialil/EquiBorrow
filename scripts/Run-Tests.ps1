@@ -6,8 +6,8 @@
  Usage (repo root, API NOT running):
    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
    . .\scripts\Use-TestDb.ps1
-   .\scripts\Run-Tests.ps1                    # all tests
-   .\scripts\Run-Tests.ps1 -Tests T02,T05     # some tests
+   .\scripts\Run-Tests.ps1                    # legacy HTTP checks + xUnit suite
+   .\scripts\Run-Tests.ps1 -Tests T02,T05     # selected HTTP checks + xUnit suite
 
  Results are what actually happened: nothing is pre-filled. Output: docs\evidence\T0x.md, summary.md, api-*.log
 #>
@@ -632,6 +632,10 @@ finally {
     Remove-Item Env:Fault__Mode -ErrorAction SilentlyContinue
     $env:ConnectionStrings__EquiBorrow = $GoodConnection
 }
+
+Write-Host "`nRunning the xUnit PostgreSQL integration suite in its own disposable database..." -ForegroundColor Cyan
+& dotnet test (Join-Path $Root 'EquiBorrow.slnx')
+if ($LASTEXITCODE -ne 0) { throw 'The xUnit integration suite failed. Its fixture drops only its uniquely named temporary database.' }
 
 $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine('# Lab 5 - automated test summary')

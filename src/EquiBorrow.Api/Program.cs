@@ -139,6 +139,7 @@ app.UseStatusCodePages(async context =>
 });
 
 app.MapOpenApi(); // machine-readable contract at /openapi/v1.json
+app.MapGet("/api/v1/probe", () => Results.Ok(new { status = "ready" }));
 
 var api = app.MapGroup("/api/v1");
 
@@ -338,3 +339,5 @@ api.MapGet("/borrowings", async (string? search, string? status, string? sort, s
     .Produces<List<BorrowingResponse>>(200).Errors(400, 500);
 
 app.Run();
+
+public partial class Program { }

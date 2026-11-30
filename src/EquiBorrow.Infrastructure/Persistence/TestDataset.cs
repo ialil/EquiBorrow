@@ -41,13 +41,13 @@ public static class TestDataset
         db.Equipment.AddRange(e1, e2, e3, e4, e5, e6, e7);
         await db.SaveChangesAsync(cancellationToken);
 
-        static DateOnly D(int day) => new(2026, 11, day);
+        var today = new DateOnly(2026, 11, 30);
 
-        var b1 = new Borrowing(0, s1.Id, e1.Id, D(1), D(9));   // S1 active: E1
-        var b2 = new Borrowing(0, s1.Id, e3.Id, D(2), D(12));  // S1 returned: E3
-        b2.MarkAsReturned(D(8));
-        var b3 = new Borrowing(0, s3.Id, e4.Id, D(3), D(12));  // S3 active: E4
-        var b4 = new Borrowing(0, s3.Id, e5.Id, D(3), D(12));  // S3 active: E5
+        var b1 = new Borrowing(0, s1.Id, e1.Id, today.AddDays(-9), today.AddDays(-1));
+        var b2 = new Borrowing(0, s1.Id, e3.Id, today.AddDays(-8), today.AddDays(2));
+        b2.MarkAsReturned(today.AddDays(-2));
+        var b3 = new Borrowing(0, s3.Id, e4.Id, today.AddDays(-7), today.AddDays(2));
+        var b4 = new Borrowing(0, s3.Id, e5.Id, today.AddDays(-7), today.AddDays(2));
         db.Borrowings.AddRange(b1, b2, b3, b4);
         await db.SaveChangesAsync(cancellationToken);
 
