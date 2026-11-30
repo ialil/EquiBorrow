@@ -1,138 +1,157 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Threading;
 using System.Threading.Tasks;
 using EquiBorrow.Application;
-using EquiBorrow.Application.Services;
 using EquiBorrow.Domain;
+using EquiBorrow.UI.Api;
 
 namespace EquiBorrow.UI.ViewModels;
 
 public sealed class EquipmentHistoryViewModel : BorrowingHistoryViewModelBase
 {
-    private readonly ViewEquipmentCatalogService _catalogService;
-    private readonly ViewEquipmentBorrowingHistoryService _historyService;
+    private readonly ApiClient _api;
     private readonly int _initialEquipmentId;
-    private Equipment? _selectedEquipment;
-    private bool _optionsFailed;
-    private CancellationTokenSource? _optionsRequest;
-    private long _optionsRequestNumber;
+    private readonly CancellationTokenSource _lifetime = new();
 
-    public EquipmentHistoryViewModel(
-        int equipmentId,
-        ViewEquipmentCatalogService catalogService,
-        ViewEquipmentBorrowingHistoryService historyService)
+    private Equipment? _selectedEquipment;
+    private bool _isLoadingEquipment;
+    private bool _suppressSelectionLoad;
+
+    public EquipmentHistoryViewModel(ApiClient api, int initialEquipmentId = 0)
     {
-        _initialEquipmentId = equipmentId;
-        _catalogService = catalogService;
-        _historyService = historyService;
-        _ = LoadEquipmentAsync();
+        _api = api ?? throw new ArgumentNullException(nameof(api));
+        _initialEquipmentId = initialEquipmentId;
+
+        EquipmentItems.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasEquipment));
+        _ = LoadEquipmentAsync(_initialEquipmentId, _lifetime.Token);
     }
 
     public ObservableCollection<Equipment> EquipmentItems { get; } = new();
+
+    public bool HasEquipment => EquipmentItems.Count > 0;
+
     public Equipment? SelectedEquipment
     {
         get => _selectedEquipment;
         set
         {
-            if (_selectedEquipment?.Id == value?.Id) return;
+            if (Equals(_selectedEquipment, value))
+                return;
+
             _selectedEquipment = value;
             OnPropertyChanged(nameof(SelectedEquipment));
-            OnPropertyChanged(nameof(SelectedIdentity));
-            OnSelectionChanged();
+
+            if (!_suppressSelectionLoad)
+                _ = LoadSelectedEquipmentHistoryAsync();
         }
     }
-    public string SelectedIdentity => SelectedEquipment is null
-        ? string.Empty
-        : $"Borrowing history for {SelectedEquipment.Identifier} — {SelectedEquipment.Name}";
 
-    protected override bool CanRetry => SelectedEquipment is not null || _optionsFailed;
-    protected override string EmptyStateMessage => "No borrowing history for this item.";
+    public bool IsLoadingEquipment
+    {
+        get => _isLoadingEquipment;
+        private set
+        {
+            if (_isLoadingEquipment == value)
+                return;
+
+            _isLoadingEquipment = value;
+            OnPropertyChanged(nameof(IsLoadingEquipment));
+        }
+    }
+
+    protected override string EmptyStateMessage => SelectedEquipment is null
+        ? "Select an equipment item to view borrowing history."
+        : "No borrowing history for this equipment item.";
+
+    protected override bool CanRetry => SelectedEquipment is not null;
 
     protected override void OnSelectionChanged()
     {
+        RetryCommand.RaiseCanExecuteChanged();
         if (SelectedEquipment is null)
         {
             CancelHistoryLoad();
+            Message = EmptyStateMessage;
             return;
         }
 
-        var selectedId = SelectedEquipment.Id;
         StartHistoryLoad(
-            cancellationToken => _historyService.ExecuteAsync(selectedId, cancellationToken),
+            ct => _api.GetEquipmentBorrowingsAsync(SelectedEquipment.Id, ct),
             BorrowingHistoryItemViewModel.ForEquipmentHistory);
     }
 
     protected override void Retry()
     {
-        if (_optionsFailed)
-        {
-            _ = LoadEquipmentAsync();
-            return;
-        }
-        OnSelectionChanged();
+        if (SelectedEquipment is not null)
+            StartHistoryLoad(
+                ct => _api.GetEquipmentBorrowingsAsync(SelectedEquipment.Id, ct),
+                BorrowingHistoryItemViewModel.ForEquipmentHistory);
     }
 
-    private async Task LoadEquipmentAsync()
+    private async Task LoadSelectedEquipmentHistoryAsync()
     {
-        BeginLoading();
-        var cancellation = new CancellationTokenSource();
-        var requestNumber = Interlocked.Increment(ref _optionsRequestNumber);
-        CancelSafely(Interlocked.Exchange(ref _optionsRequest, cancellation));
         try
         {
-            var result = await _catalogService.ExecuteAsync(cancellation.Token);
-            if (requestNumber != Interlocked.Read(ref _optionsRequestNumber) || cancellation.IsCancellationRequested)
+            OnSelectionChanged(); await Task.CompletedTask;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task LoadEquipmentAsync(int preferredEquipmentId, CancellationToken cancellationToken)
+    {
+        IsLoadingEquipment = true;
+        try
+        {
+            var result = await _api.GetEquipmentAsync(availableOnly: false, cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
                 return;
+
             if (result.Outcome != OperationOutcome.Success || result.Value is null)
             {
-                _optionsFailed = true;
-                SetLoadError(result.Message);
-                RetryCommand.RaiseCanExecuteChanged();
+                EquipmentItems.Clear();
+                SelectedEquipment = null;
+                CancelHistoryLoad(); Message = result.Message;
                 return;
             }
 
-            _optionsFailed = false;
             EquipmentItems.Clear();
+            Equipment? match = null;
             foreach (var equipment in result.Value)
-                EquipmentItems.Add(equipment);
-            SelectedEquipment = FindEquipment(_initialEquipmentId);
-            if (SelectedEquipment is null)
-                SetStale("That equipment item no longer exists. Select another item.");
-            RetryCommand.RaiseCanExecuteChanged();
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-        {
-        }
-        catch (Exception)
-        {
-            if (requestNumber == Interlocked.Read(ref _optionsRequestNumber))
             {
-                _optionsFailed = true;
-                SetLoadError("Could not load equipment. Check the database connection and retry.");
-                RetryCommand.RaiseCanExecuteChanged();
+                EquipmentItems.Add(equipment);
+                if (equipment.Id == preferredEquipmentId)
+                    match = equipment;
             }
+
+            if (match is null && EquipmentItems.Count > 0 && preferredEquipmentId == 0)
+                match = EquipmentItems[0];
+
+            _suppressSelectionLoad = true;
+            SelectedEquipment = match;
+            _suppressSelectionLoad = false;
+
+            OnSelectionChanged();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
         }
         finally
         {
-            Interlocked.CompareExchange(ref _optionsRequest, null, cancellation);
-            cancellation.Dispose();
+            _suppressSelectionLoad = false;
+            if (!_lifetime.IsCancellationRequested)
+                IsLoadingEquipment = false;
         }
     }
 
     public override void Dispose()
     {
-        Interlocked.Increment(ref _optionsRequestNumber);
-        CancelSafely(Interlocked.Exchange(ref _optionsRequest, null));
+        _lifetime.Cancel();
+        _lifetime.Dispose();
         base.Dispose();
     }
-
-    private Equipment? FindEquipment(int equipmentId)
-    {
-        foreach (var equipment in EquipmentItems)
-        {
-            if (equipment.Id == equipmentId)
-                return equipment;
-        }
-        return null;
-    }
 }
+

@@ -1,12 +1,11 @@
+﻿using System;
+using System.Net.Http;
 using Avalonia;
 using Avalonia.ReactiveUI;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.EntityFrameworkCore;
-using EquiBorrow.Infrastructure.Persistence;
-using EquiBorrow.Application.Interfaces;
-using EquiBorrow.Application.Services;
+using EquiBorrow.UI.Api;
 using EquiBorrow.UI.ViewModels;
-
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace EquiBorrow.UI;
 
@@ -18,50 +17,32 @@ public static class Program
             .UseReactiveUI()
             .LogToTrace();
 
-        public static void Main(string[] args)
+    public static void Main(string[] args)
     {
-        var services = new ServiceCollection();
-
         System.IO.Directory.CreateDirectory("logs");
 
-        var interceptor = new EquiBorrow.Infrastructure.Sql.EfCommandLoggingInterceptor();
+        var config = new ConfigurationBuilder()
+            .SetBasePath(AppContext.BaseDirectory)
+            .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
+            .AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false)
+            .Build();
 
-        string connectionString;
-        try
+        var baseUrl = Environment.GetEnvironmentVariable("EQUIBORROW_API_URL")
+            ?? config["Api:BaseUrl"]
+            ?? "http://localhost:5080/";
+
+        if (!baseUrl.EndsWith("/"))
+            baseUrl += "/";
+
+        var services = new ServiceCollection();
+
+        services.AddSingleton(_ => new HttpClient
         {
-            connectionString = ConnectionStringResolver.Resolve();
-        }
-        catch (InvalidOperationException ex)
-        {
-            Console.Error.WriteLine(ex.Message);
-            return;
-        }
-
-        // One short-lived DbContext per unit of work.
-        services.AddDbContextFactory<EquipmentBorrowingDbContext>(options =>
-            options.UseNpgsql(connectionString)
-                   .LogTo(s => System.IO.File.AppendAllText(System.IO.Path.Combine("logs", "ef.log"), s + Environment.NewLine), Microsoft.Extensions.Logging.LogLevel.Information)
-                   .AddInterceptors(interceptor)
-            );
-
-        services.AddSingleton<IUnitOfWorkFactory, EfUnitOfWorkFactory>();
-        services.AddSingleton(TimeProvider.System);
-        services.AddTransient<BorrowEquipmentService>();
-        services.AddTransient<CheckOutMultipleEquipmentService>();
-        services.AddTransient<ReturnEquipmentService>();
-        services.AddTransient<RegisterStudentService>();
-        services.AddTransient<RegisterEquipmentService>();
-        services.AddTransient<UpdateStudentService>();
-        services.AddTransient<UpdateEquipmentService>();
-        services.AddTransient<ChangeStudentEligibilityService>();
-        services.AddTransient<ListStudentsService>();
-        services.AddTransient<ViewEquipmentCatalogService>();
-        services.AddTransient<FindAvailableEquipmentService>();
-        services.AddTransient<ViewActiveBorrowingsService>();
-        services.AddTransient<SearchBorrowingsService>();
-        services.AddTransient<ViewStudentBorrowingHistoryService>();
-        services.AddTransient<ViewEquipmentBorrowingHistoryService>();
-        services.AddSingleton<IInspectionService, EquiBorrow.Infrastructure.Sql.SqlInspector>();
+            BaseAddress = new Uri(baseUrl),
+            Timeout = TimeSpan.FromSeconds(15)
+        });
+        services.AddSingleton<ApiClient>();
+        services.AddSingleton<TimeProvider>(TimeProvider.System);
 
         services.AddTransient<MainViewModel>();
         services.AddTransient<StudentHistoryViewModel>();
@@ -80,20 +61,7 @@ public static class Program
         var serviceProvider = services.BuildServiceProvider();
         App.ServiceProvider = serviceProvider;
 
-        // Apply migrations and seed once (only into an empty database).
-        try
-        {
-            DatabaseInitializer.InitializeAsync(
-                serviceProvider.GetRequiredService<IDbContextFactory<EquipmentBorrowingDbContext>>())
-                .GetAwaiter().GetResult();
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine("Could not initialize the PostgreSQL database: " + ex.Message);
-            System.IO.File.AppendAllText(System.IO.Path.Combine("logs", "startup.log"), DateTime.Now + " " + ex + Environment.NewLine);
-            return;
-        }
-
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 }
+

@@ -1,3 +1,4 @@
+﻿using EquiBorrow.UI.Api;
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -6,16 +7,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using EquiBorrow.Application;
 using EquiBorrow.Application.Interfaces;
-using EquiBorrow.Application.Services;
 using EquiBorrow.Domain;
 
 namespace EquiBorrow.UI.ViewModels;
 
 public sealed class CheckoutViewModel : INotifyPropertyChanged, IDisposable
 {
-    private readonly ListStudentsService _listStudentsService;
-    private readonly ViewEquipmentCatalogService _catalogService;
-    private readonly CheckOutMultipleEquipmentService _checkoutService;
+    private readonly ApiClient _api;
     private readonly TimeProvider _timeProvider;
     private readonly CancellationTokenSource _lifetime = new();
     private CheckoutStudentItemViewModel? _selectedStudent;
@@ -30,14 +28,10 @@ public sealed class CheckoutViewModel : INotifyPropertyChanged, IDisposable
 
     public CheckoutViewModel(
         int? selectedStudentId,
-        ListStudentsService listStudentsService,
-        ViewEquipmentCatalogService catalogService,
-        CheckOutMultipleEquipmentService checkoutService,
+        ApiClient api,
         TimeProvider timeProvider)
     {
-        _listStudentsService = listStudentsService ?? throw new ArgumentNullException(nameof(listStudentsService));
-        _catalogService = catalogService ?? throw new ArgumentNullException(nameof(catalogService));
-        _checkoutService = checkoutService ?? throw new ArgumentNullException(nameof(checkoutService));
+        _api = api ?? throw new ArgumentNullException(nameof(api));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _initialStudentId = selectedStudentId == 0 ? null : selectedStudentId;
         ExpectedReturnDate = _timeProvider.GetLocalNow().Date.AddDays(7);
@@ -153,8 +147,8 @@ public sealed class CheckoutViewModel : INotifyPropertyChanged, IDisposable
 
         try
         {
-            var studentsTask = _listStudentsService.ExecuteAsync(_lifetime.Token);
-            var equipmentTask = _catalogService.ExecuteAsync(_lifetime.Token);
+            var studentsTask = _api.GetStudentsAsync(null, _lifetime.Token);
+            var equipmentTask = _api.GetEquipmentAsync(availableOnly: false, _lifetime.Token);
             await Task.WhenAll(studentsTask, equipmentTask);
             var studentsResult = await studentsTask;
             var equipmentResult = await equipmentTask;
@@ -219,11 +213,8 @@ public sealed class CheckoutViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             var selectedIds = Equipments.Where(item => item.IsSelected).Select(item => item.Id).ToArray();
-            result = await _checkoutService.ExecuteAsync(
-                SelectedStudent.Id,
-                selectedIds,
-                DateOnly.FromDateTime(ExpectedReturnDate.Value),
-                _lifetime.Token);
+            var expectedReturnDate = DateOnly.FromDateTime(ExpectedReturnDate!.Value);
+            result = await _api.CheckoutMultipleAsync(new CheckoutRequestBody(SelectedStudent.Id, selectedIds.ToList(), expectedReturnDate), _lifetime.Token);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
         {
@@ -265,7 +256,7 @@ public sealed class CheckoutViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             var selectedIds = Equipments.Where(item => item.IsSelected).Select(item => item.Id).ToHashSet();
-            var result = await _catalogService.ExecuteAsync(_lifetime.Token);
+            var result = await _api.GetEquipmentAsync(availableOnly: false, _lifetime.Token);
             if (result.Outcome != OperationOutcome.Success || result.Value is null)
             {
                 SetLoadError(result.Message);
@@ -343,3 +334,6 @@ public sealed class CheckoutViewModel : INotifyPropertyChanged, IDisposable
         _lifetime.Dispose();
     }
 }
+
+
+

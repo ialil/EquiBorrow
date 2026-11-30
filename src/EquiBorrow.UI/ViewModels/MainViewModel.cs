@@ -1,3 +1,4 @@
+﻿using EquiBorrow.UI.Api;
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -5,7 +6,6 @@ using System.IO;
 using System.Threading.Tasks;
 using EquiBorrow.Application;
 using EquiBorrow.Application.Interfaces;
-using EquiBorrow.Application.Services;
 
 namespace EquiBorrow.UI.ViewModels;
 
@@ -46,24 +46,13 @@ public sealed class BorrowedItemViewModel
     public DateOnly BorrowDate { get; init; }
     public DateOnly ExpectedReturnDate { get; init; }
     public uint Version { get; init; }
-    public string DisplayText => $"{EquipmentIdentifier} {EquipmentName} — {StudentNumber} {StudentName} — borrowed {BorrowDate:yyyy-MM-dd}, due {ExpectedReturnDate:yyyy-MM-dd}";
+    public string DisplayText => $"{EquipmentIdentifier} {EquipmentName} â€” {StudentNumber} {StudentName} â€” borrowed {BorrowDate:yyyy-MM-dd}, due {ExpectedReturnDate:yyyy-MM-dd}";
     public string ConfirmationText => $"Return {EquipmentIdentifier} {EquipmentName} borrowed by {StudentNumber} {StudentName}?";
 }
 
 public sealed class MainViewModel : INotifyPropertyChanged
 {
-    private readonly ListStudentsService _listStudentsService;
-    private readonly ViewEquipmentCatalogService _viewEquipmentCatalogService;
-    private readonly FindAvailableEquipmentService _findAvailableEquipmentService;
-    private readonly ViewActiveBorrowingsService _viewActiveBorrowingsService;
-    private readonly BorrowEquipmentService _borrowEquipmentService;
-    private readonly ReturnEquipmentService _returnEquipmentService;
-    private readonly RegisterStudentService _registerStudentService;
-    private readonly RegisterEquipmentService _registerEquipmentService;
-    private readonly UpdateStudentService _updateStudentService;
-    private readonly UpdateEquipmentService _updateEquipmentService;
-    private readonly ChangeStudentEligibilityService _changeStudentEligibilityService;
-    private readonly IInspectionService _inspectionService;
+    private readonly ApiClient _api;
     private readonly TimeProvider _timeProvider;
 
     public ObservableCollection<StudentItemViewModel> Students { get; } = new();
@@ -267,32 +256,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     public MainViewModel(
-        ListStudentsService listStudentsService,
-        ViewEquipmentCatalogService viewEquipmentCatalogService,
-        FindAvailableEquipmentService findAvailableEquipmentService,
-        ViewActiveBorrowingsService viewActiveBorrowingsService,
-        BorrowEquipmentService borrowEquipmentService,
-        ReturnEquipmentService returnEquipmentService,
-        RegisterStudentService registerStudentService,
-        RegisterEquipmentService registerEquipmentService,
-        UpdateStudentService updateStudentService,
-        UpdateEquipmentService updateEquipmentService,
-        ChangeStudentEligibilityService changeStudentEligibilityService,
-        IInspectionService inspectionService,
+        ApiClient api,
         TimeProvider timeProvider)
     {
-        _listStudentsService = listStudentsService ?? throw new ArgumentNullException(nameof(listStudentsService));
-        _viewEquipmentCatalogService = viewEquipmentCatalogService ?? throw new ArgumentNullException(nameof(viewEquipmentCatalogService));
-        _findAvailableEquipmentService = findAvailableEquipmentService ?? throw new ArgumentNullException(nameof(findAvailableEquipmentService));
-        _viewActiveBorrowingsService = viewActiveBorrowingsService ?? throw new ArgumentNullException(nameof(viewActiveBorrowingsService));
-        _borrowEquipmentService = borrowEquipmentService ?? throw new ArgumentNullException(nameof(borrowEquipmentService));
-        _returnEquipmentService = returnEquipmentService ?? throw new ArgumentNullException(nameof(returnEquipmentService));
-        _registerStudentService = registerStudentService ?? throw new ArgumentNullException(nameof(registerStudentService));
-        _registerEquipmentService = registerEquipmentService ?? throw new ArgumentNullException(nameof(registerEquipmentService));
-        _updateStudentService = updateStudentService ?? throw new ArgumentNullException(nameof(updateStudentService));
-        _updateEquipmentService = updateEquipmentService ?? throw new ArgumentNullException(nameof(updateEquipmentService));
-        _changeStudentEligibilityService = changeStudentEligibilityService ?? throw new ArgumentNullException(nameof(changeStudentEligibilityService));
-        _inspectionService = inspectionService ?? throw new ArgumentNullException(nameof(inspectionService));
+        _api = api ?? throw new ArgumentNullException(nameof(api));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
 
         AddStudentCommand = new RelayCommand(_ => RunCommandAsync(RegisterStudentAsync), _ => !IsBusy);
@@ -333,7 +300,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private async Task LoadStudentsAsync(bool updateStatusMessage = true)
     {
-        var result = await _listStudentsService.ExecuteAsync();
+        var result = await _api.GetStudentsAsync();
         _studentsMessage = result.Message;
         if (result.Outcome != OperationOutcome.Success || result.Value is null)
         {
@@ -362,9 +329,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private async Task LoadEquipmentAsync(bool updateStatusMessage = true)
     {
         var selectedEquipmentId = SelectedEquipment?.Id;
-        var result = ShowAvailableOnly
-            ? await _findAvailableEquipmentService.ExecuteAsync()
-            : await _viewEquipmentCatalogService.ExecuteAsync();
+        var result = await _api.GetEquipmentAsync(availableOnly: ShowAvailableOnly);
         Equipments.Clear();
         if (result.Outcome != OperationOutcome.Success || result.Value is null)
         {
@@ -399,7 +364,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private async Task LoadActiveBorrowingsAsync(int? preserveBorrowingId = null)
     {
-        var result = await _viewActiveBorrowingsService.ExecuteAsync();
+        var result = await _api.GetBorrowingsAsync(status: "Active");
         ActiveBorrowings.Clear();
         SelectedActiveBorrowing = null;
         HideReturnConfirmation();
@@ -443,7 +408,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private async Task RegisterStudentAsync()
     {
-        var result = await _registerStudentService.ExecuteAsync(NewStudentNumber, NewStudentName, NewStudentContact);
+        var result = await _api.RegisterStudentAsync(new CreateStudentBody(NewStudentNumber, NewStudentName, NewStudentContact));
         if (result.Outcome == OperationOutcome.Success && result.Value is not null)
         {
             NewStudentNumber = string.Empty;
@@ -462,7 +427,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private async Task RegisterEquipmentAsync()
     {
-        var result = await _registerEquipmentService.ExecuteAsync(NewEquipmentIdentifier, NewEquipmentName, NewEquipmentDescription);
+        var result = await _api.RegisterEquipmentAsync(new CreateEquipmentBody(NewEquipmentIdentifier, NewEquipmentName, NewEquipmentDescription));
         if (result.Outcome == OperationOutcome.Success && result.Value is not null)
         {
             NewEquipmentIdentifier = string.Empty;
@@ -513,8 +478,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (selected is null)
             return;
 
-        var result = await _updateStudentService.ExecuteAsync(
-            selected.Id, selected.Version, EditStudentNumber, EditStudentName, EditStudentContact);
+        var result = await _api.UpdateStudentAsync(selected.Id, new UpdateStudentBody(EditStudentNumber, EditStudentName, EditStudentContact));
         if (result.Outcome is OperationOutcome.Success or OperationOutcome.Stale or OperationOutcome.UnknownOutcome)
             await ReloadStudentsAndReselectAsync(selected.Id);
         StatusMessage = result.Message;
@@ -526,8 +490,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (selected is null)
             return;
 
-        var result = await _updateEquipmentService.ExecuteAsync(
-            selected.Id, selected.Version, EditEquipmentIdentifier, EditEquipmentName, EditEquipmentDescription);
+        var result = await _api.UpdateEquipmentAsync(selected.Id, new UpdateEquipmentBody(EditEquipmentIdentifier, EditEquipmentName, EditEquipmentDescription));
         if (result.Outcome is OperationOutcome.Success or OperationOutcome.Stale or OperationOutcome.UnknownOutcome)
         {
             SelectedEquipment = null;
@@ -543,7 +506,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (selected is null)
             return;
 
-        var result = await _changeStudentEligibilityService.ExecuteAsync(selected.Id, selected.Version, isEligible);
+        var result = await _api.SetStudentEligibilityAsync(selected.Id, isEligible);
         if (result.Outcome is OperationOutcome.Success or OperationOutcome.Stale or OperationOutcome.UnknownOutcome)
             await ReloadStudentsAndReselectAsync(selected.Id);
         StatusMessage = result.Message;
@@ -556,8 +519,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (ExpectedReturnDate is null) { StatusMessage = "Choose an expected return date."; return; }
 
         var expectedReturnDate = DateOnly.FromDateTime(ExpectedReturnDate.Value);
-        var result = await _borrowEquipmentService.ExecuteAsync(
-            SelectedStudent.Id, SelectedEquipment.Id, expectedReturnDate);
+        var result = await _api.BorrowEquipmentAsync(new CreateBorrowingBody(SelectedStudent.Id, SelectedEquipment.Id, expectedReturnDate));
         await ReloadBorrowingDataAsync();
         StatusMessage = result.Message;
     }
@@ -623,7 +585,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         HideReturnConfirmation();
         SelectedActiveBorrowing = null;
-        var result = await _returnEquipmentService.ExecuteAsync(selected.BorrowingId);
+        var result = await _api.ReturnBorrowingAsync(selected.BorrowingId);
         await ReloadEquipmentAndActiveBorrowingsAsync();
         StatusMessage = result.Message;
     }
@@ -635,10 +597,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private async Task InspectSqlAsync()
     {
-        var sql = await _inspectionService.GetGeneratedSqlAsync();
-        var outputPath = Path.Combine("logs", "generated-sql.sql");
-        await File.WriteAllTextAsync(outputPath, sql);
-        StatusMessage = $"Generated SQL written to {outputPath}";
+        var apiInfo = $"API BaseAddress: {_api.BaseUri} (HTTP-only mode)";
+        var outputPath = Path.Combine("logs", "api-status.txt");
+        await File.WriteAllTextAsync(outputPath, apiInfo);
+        StatusMessage = $"API info written to {outputPath}";
     }
 
     private void RunCommandAsync(Func<Task> operation)
@@ -701,3 +663,4 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
+

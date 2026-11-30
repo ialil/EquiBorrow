@@ -1,3 +1,4 @@
+﻿using EquiBorrow.UI.Api;
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -5,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using EquiBorrow.Application;
 using EquiBorrow.Application.Interfaces;
-using EquiBorrow.Application.Services;
 using EquiBorrow.Domain;
 
 namespace EquiBorrow.UI.ViewModels;
@@ -29,7 +29,7 @@ public sealed class BorrowingSearchViewModel : INotifyPropertyChanged, IDisposab
         new("Descending", SortDirection.Descending)
     ];
 
-    private readonly SearchBorrowingsService _searchService;
+    private readonly ApiClient _api;
     private CancellationTokenSource? _activeRequest;
     private CancellationTokenSource? _debounceRequest;
     private long _requestNumber;
@@ -43,9 +43,9 @@ public sealed class BorrowingSearchViewModel : INotifyPropertyChanged, IDisposab
     private string _resultCountText = "0 results";
     private bool _disposed;
 
-    public BorrowingSearchViewModel(SearchBorrowingsService searchService)
+    public BorrowingSearchViewModel(ApiClient api)
     {
-        _searchService = searchService ?? throw new ArgumentNullException(nameof(searchService));
+        _api = api ?? throw new ArgumentNullException(nameof(api));
         StatusOptions = new ObservableCollection<BorrowingStatusOption>(StatusOptionValues);
         SortOptions = new ObservableCollection<BorrowingSortOption>(SortOptionValues);
         DirectionOptions = new ObservableCollection<BorrowingDirectionOption>(DirectionOptionValues);
@@ -238,7 +238,10 @@ public sealed class BorrowingSearchViewModel : INotifyPropertyChanged, IDisposab
     {
         try
         {
-            var result = await _searchService.ExecuteAsync(query, request.Token);
+            var statusParam = query.Status?.ToString() ?? "All";
+            var sortParam = query.SortField == BorrowingSortField.ExpectedReturnDate ? "expectedReturnDate" : "borrowedDate";
+            var dirParam = query.SortDirection == SortDirection.Ascending ? "asc" : "desc";
+            var result = await _api.GetBorrowingsAsync(query.SearchText, statusParam, sortParam, dirParam, request.Token);
             if (requestNumber != Interlocked.Read(ref _requestNumber) || request.IsCancellationRequested)
                 return;
 
@@ -337,3 +340,5 @@ public sealed class BorrowingSearchViewModel : INotifyPropertyChanged, IDisposab
         CancelActiveRequest();
     }
 }
+
+

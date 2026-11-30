@@ -1,139 +1,157 @@
-using System;
+﻿using System;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
 using EquiBorrow.Application;
-using EquiBorrow.Application.Services;
 using EquiBorrow.Domain;
+using EquiBorrow.UI.Api;
 
 namespace EquiBorrow.UI.ViewModels;
 
 public sealed class StudentHistoryViewModel : BorrowingHistoryViewModelBase
 {
-    private readonly ListStudentsService _listStudentsService;
-    private readonly ViewStudentBorrowingHistoryService _historyService;
+    private readonly ApiClient _api;
     private readonly int _initialStudentId;
-    private Student? _selectedStudent;
-    private bool _optionsFailed;
-    private CancellationTokenSource? _optionsRequest;
-    private long _optionsRequestNumber;
+    private readonly CancellationTokenSource _lifetime = new();
 
-    public StudentHistoryViewModel(
-        int studentId,
-        ListStudentsService listStudentsService,
-        ViewStudentBorrowingHistoryService historyService)
+    private Student? _selectedStudent;
+    private bool _isLoadingStudents;
+    private bool _suppressSelectionLoad;
+
+    public StudentHistoryViewModel(ApiClient api, int initialStudentId = 0)
     {
-        _initialStudentId = studentId;
-        _listStudentsService = listStudentsService;
-        _historyService = historyService;
-        _ = LoadStudentsAsync();
+        _api = api ?? throw new ArgumentNullException(nameof(api));
+        _initialStudentId = initialStudentId;
+
+        Students.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasStudents));
+        _ = LoadStudentsAsync(_initialStudentId, _lifetime.Token);
     }
 
     public ObservableCollection<Student> Students { get; } = new();
+
+    public bool HasStudents => Students.Count > 0;
+
     public Student? SelectedStudent
     {
         get => _selectedStudent;
         set
         {
-            if (_selectedStudent?.Id == value?.Id) return;
+            if (Equals(_selectedStudent, value))
+                return;
+
             _selectedStudent = value;
             OnPropertyChanged(nameof(SelectedStudent));
-            OnPropertyChanged(nameof(SelectedIdentity));
-            OnSelectionChanged();
+
+            if (!_suppressSelectionLoad)
+                _ = LoadSelectedStudentHistoryAsync();
         }
     }
-    public string SelectedIdentity => SelectedStudent is null
-        ? string.Empty
-        : $"Borrowing history for {SelectedStudent.StudentNumber} — {SelectedStudent.Name}";
 
-    protected override bool CanRetry => SelectedStudent is not null || _optionsFailed;
-    protected override string EmptyStateMessage => "No borrowing history for this student.";
+    public bool IsLoadingStudents
+    {
+        get => _isLoadingStudents;
+        private set
+        {
+            if (_isLoadingStudents == value)
+                return;
+
+            _isLoadingStudents = value;
+            OnPropertyChanged(nameof(IsLoadingStudents));
+        }
+    }
+
+    protected override string EmptyStateMessage => SelectedStudent is null
+        ? "Select a student to view borrowing history."
+        : "No borrowing history for this student.";
+
+    protected override bool CanRetry => SelectedStudent is not null;
 
     protected override void OnSelectionChanged()
     {
+        RetryCommand.RaiseCanExecuteChanged();
         if (SelectedStudent is null)
         {
             CancelHistoryLoad();
+            Message = EmptyStateMessage;
             return;
         }
 
-        var selectedId = SelectedStudent.Id;
         StartHistoryLoad(
-            cancellationToken => _historyService.ExecuteAsync(selectedId, cancellationToken),
+            ct => _api.GetStudentBorrowingsAsync(SelectedStudent.Id, ct),
             BorrowingHistoryItemViewModel.ForStudentHistory);
     }
 
     protected override void Retry()
     {
-        if (_optionsFailed)
-        {
-            _ = LoadStudentsAsync();
-            return;
-        }
-        OnSelectionChanged();
+        if (SelectedStudent is not null)
+            StartHistoryLoad(
+                ct => _api.GetStudentBorrowingsAsync(SelectedStudent.Id, ct),
+                BorrowingHistoryItemViewModel.ForStudentHistory);
     }
 
-    private async Task LoadStudentsAsync()
+    private async Task LoadSelectedStudentHistoryAsync()
     {
-        BeginLoading();
-        var cancellation = new CancellationTokenSource();
-        var requestNumber = Interlocked.Increment(ref _optionsRequestNumber);
-        CancelSafely(Interlocked.Exchange(ref _optionsRequest, cancellation));
         try
         {
-            var result = await _listStudentsService.ExecuteAsync(cancellation.Token);
-            if (requestNumber != Interlocked.Read(ref _optionsRequestNumber) || cancellation.IsCancellationRequested)
+            OnSelectionChanged(); await Task.CompletedTask;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task LoadStudentsAsync(int preferredStudentId, CancellationToken cancellationToken)
+    {
+        IsLoadingStudents = true;
+        try
+        {
+            var result = await _api.GetStudentsAsync(null, cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
                 return;
+
             if (result.Outcome != OperationOutcome.Success || result.Value is null)
             {
-                _optionsFailed = true;
-                SetLoadError(result.Message);
-                RetryCommand.RaiseCanExecuteChanged();
+                Students.Clear();
+                SelectedStudent = null;
+                CancelHistoryLoad(); Message = result.Message;
                 return;
             }
 
-            _optionsFailed = false;
             Students.Clear();
+            Student? match = null;
             foreach (var student in result.Value)
-                Students.Add(student);
-            SelectedStudent = FindStudent(_initialStudentId);
-            if (SelectedStudent is null)
-                SetStale("That student no longer exists. Select another student.");
-            RetryCommand.RaiseCanExecuteChanged();
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-        {
-        }
-        catch (Exception)
-        {
-            if (requestNumber == Interlocked.Read(ref _optionsRequestNumber))
             {
-                _optionsFailed = true;
-                SetLoadError("Could not load students. Check the database connection and retry.");
-                RetryCommand.RaiseCanExecuteChanged();
+                Students.Add(student);
+                if (student.Id == preferredStudentId)
+                    match = student;
             }
+
+            if (match is null && Students.Count > 0 && preferredStudentId == 0)
+                match = Students[0];
+
+            _suppressSelectionLoad = true;
+            SelectedStudent = match;
+            _suppressSelectionLoad = false;
+
+            OnSelectionChanged();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
         }
         finally
         {
-            Interlocked.CompareExchange(ref _optionsRequest, null, cancellation);
-            cancellation.Dispose();
+            _suppressSelectionLoad = false;
+            if (!_lifetime.IsCancellationRequested)
+                IsLoadingStudents = false;
         }
     }
 
     public override void Dispose()
     {
-        Interlocked.Increment(ref _optionsRequestNumber);
-        CancelSafely(Interlocked.Exchange(ref _optionsRequest, null));
+        _lifetime.Cancel();
+        _lifetime.Dispose();
         base.Dispose();
     }
-
-    private Student? FindStudent(int studentId)
-    {
-        foreach (var student in Students)
-        {
-            if (student.Id == studentId)
-                return student;
-        }
-        return null;
-    }
 }
+
