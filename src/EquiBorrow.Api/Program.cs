@@ -30,8 +30,10 @@ builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadReq
 
 builder.Services.AddOpenApi();
 
-// Test-only fault seam: refused unless the database name contains "test".
-var faultMode = builder.Configuration["Fault:Mode"];
+// Fault injection is configured explicitly on the test host's DbContext factory, not inherited from the process environment.
+var faultMode = builder.Environment.IsEnvironment("Testing")
+    ? null
+    : builder.Configuration["Fault:Mode"];
 if (!string.IsNullOrEmpty(faultMode) && !TestDatabaseGuard.IsTestDatabase(connectionString))
     throw new InvalidOperationException("Fault injection is only allowed on a database whose name contains 'test'.");
 
@@ -76,7 +78,9 @@ var app = builder.Build();
 try
 {
     var contextFactory = app.Services.GetRequiredService<IDbContextFactory<EquipmentBorrowingDbContext>>();
-    await DatabaseInitializer.InitializeAsync(contextFactory);
+    var skipDefaultSeed = app.Environment.IsEnvironment("Testing") ||
+                          builder.Configuration.GetValue<bool>("Database:SkipDefaultSeed");
+    await DatabaseInitializer.InitializeAsync(contextFactory, skipDefaultSeed: skipDefaultSeed);
 }
 catch (Exception ex)
 {

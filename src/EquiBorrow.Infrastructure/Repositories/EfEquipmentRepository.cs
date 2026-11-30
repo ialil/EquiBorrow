@@ -29,7 +29,7 @@ public sealed class EfEquipmentRepository : IEquipmentRepository
     {
         var equipmentItems = await EfPersistenceExecutor.ExecuteAsync<IReadOnlyList<Equipment>>(async () =>
             await _db.Equipment
-                .FromSqlInterpolated($"SELECT * FROM \"Equipment\" WHERE \"Id\" = {id} FOR UPDATE")
+                .FromSqlInterpolated($"SELECT *, xmin FROM \"Equipment\" WHERE \"Id\" = {id} FOR UPDATE")
                 .ToListAsync(cancellationToken));
         return equipmentItems.SingleOrDefault();
     }
@@ -43,7 +43,7 @@ public sealed class EfEquipmentRepository : IEquipmentRepository
             return Array.Empty<Equipment>();
         return await EfPersistenceExecutor.ExecuteAsync<IReadOnlyList<Equipment>>(async () =>
             await _db.Equipment
-                .FromSqlInterpolated($"SELECT * FROM \"Equipment\" WHERE \"Id\" = ANY ({idList}) ORDER BY \"Id\" FOR UPDATE")
+                .FromSqlInterpolated($"SELECT *, xmin FROM \"Equipment\" WHERE \"Id\" = ANY ({idList}) ORDER BY \"Id\" FOR UPDATE")
                 .ToListAsync(cancellationToken));
     }
 

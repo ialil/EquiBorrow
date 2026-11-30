@@ -31,7 +31,7 @@ public sealed class EfBorrowingRepository : IBorrowingRepository
     {
         var borrowings = await EfPersistenceExecutor.ExecuteAsync<IReadOnlyList<Borrowing>>(async () =>
             await _db.Borrowings
-                .FromSqlInterpolated($"SELECT * FROM \"Borrowings\" WHERE \"Id\" = {id} FOR UPDATE")
+                .FromSqlInterpolated($"SELECT *, xmin FROM \"Borrowings\" WHERE \"Id\" = {id} FOR UPDATE")
                 .ToListAsync(cancellationToken));
         return borrowings.SingleOrDefault();
     }

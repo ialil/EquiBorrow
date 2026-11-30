@@ -26,6 +26,7 @@ public static class Program
             Timeout = TimeSpan.FromSeconds(15)
         };
         services.AddSingleton(new ApiClient(http));
+        services.AddSingleton(TimeProvider.System);
 
         services.AddTransient<BorrowEquipmentService>();
         services.AddTransient<CheckOutMultipleEquipmentService>();

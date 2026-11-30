@@ -187,11 +187,10 @@ public sealed class TestApiFactory(string connectionString, bool injectWriteFail
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseEnvironment("Testing");
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
             new Dictionary<string, string?>
             {
-                ["ConnectionStrings:EquiBorrow"] = connectionString,
-                ["Fault:Mode"] = injectWriteFailure ? "AfterWriteBeforeCommit" : null,
                 ["Clock:FixedDate"] = TestDatabaseFixture.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             }));
 
@@ -199,6 +198,27 @@ public sealed class TestApiFactory(string connectionString, bool injectWriteFail
         {
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(_clock);
+
+            var optionsBuilder = new DbContextOptionsBuilder<EquipmentBorrowingDbContext>()
+                .UseNpgsql(connectionString);
+            if (injectWriteFailure)
+                optionsBuilder.AddInterceptors(new FaultInjectionInterceptor());
+
+            services.RemoveAll<IDbContextFactory<EquipmentBorrowingDbContext>>();
+            services.AddSingleton<IDbContextFactory<EquipmentBorrowingDbContext>>(
+                new TestContextFactory(optionsBuilder.Options));
         });
+    }
+
+    private sealed class TestContextFactory(DbContextOptions<EquipmentBorrowingDbContext> options)
+        : IDbContextFactory<EquipmentBorrowingDbContext>
+    {
+        public EquipmentBorrowingDbContext CreateDbContext() => new(options);
+
+        public Task<EquipmentBorrowingDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(CreateDbContext());
+        }
     }
 }

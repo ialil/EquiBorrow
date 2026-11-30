@@ -7,10 +7,12 @@ public static class DatabaseInitializer
 {
     public static async Task InitializeAsync(
         IDbContextFactory<EquipmentBorrowingDbContext> factory,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool skipDefaultSeed = false)
     {
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         await db.Database.MigrateAsync(cancellationToken);
+        if (skipDefaultSeed) return;
 
         var empty = !await db.Students.AnyAsync(cancellationToken)
                  && !await db.Equipment.AnyAsync(cancellationToken)

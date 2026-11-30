@@ -28,7 +28,7 @@ public sealed class EfStudentRepository : IStudentRepository
     {
         var students = await EfPersistenceExecutor.ExecuteAsync<IReadOnlyList<Student>>(async () =>
             await _db.Students
-                .FromSqlInterpolated($"SELECT * FROM \"Students\" WHERE \"Id\" = {id} FOR UPDATE")
+                .FromSqlInterpolated($"SELECT *, xmin FROM \"Students\" WHERE \"Id\" = {id} FOR UPDATE")
                 .ToListAsync(cancellationToken));
         return students.SingleOrDefault();
     }
