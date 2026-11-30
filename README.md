@@ -20,6 +20,7 @@ The program is divided into distinct projects, each with distinct responsibiliti
 2. Dependency direction
 The program enforced an inward dependency direction, making sure that business logic is completely isolated from the technical implementation details.
 
+```text
 EquiBorrowing.Console (Presentation)
         │
         ▼
@@ -91,19 +92,19 @@ Possible Failure    | Equipment not found; concurrent updates overwrite availabi
 ---
 
 4. Reflection
-    1. Why should the application service depend on a repository interface instead of directly depending on a database implementation?
+1. Why should the application service depend on a repository interface instead of directly depending on a database implementation?
         The application service should depend on a repository interface instead of a direct database implementation to separate the application's business logic from the technical components making up the program. This allows the application service to be easily tested, while also ensuring that errors that occur due to changing anything do not affect the overlying logic.
 
-    2. Which parts of your current solution could remain unchanged if SQLite were added later?
+2. Which parts of your current solution could remain unchanged if SQLite were added later?
         The projects 'EquiBorrow.Domain' and 'EquiBorrow.Application' would remain intact regardless if SQLite were to be implemented later. Adding SQLite would only require creating new repository classes in the .Infastructure project of the program, as well as a reconfiguration of the startup config.
 
-    3. Which project would eventually contain Avalonia Views?
-        A new project, 'Equiborrow.UI' would entirely replace the 'Equiborrow.Console' project to house Avalonia Views, which will serve as the program's entry point.
+3. Which project would eventually contain Avalonia Views?
+        A new project, 'Equiborrow.UI' would entirely replace the 'EquiBorrow.Console' project to house Avalonia Views, which will serve as the program's entry point.
 
-    4. Should an Avalonia button directly execute database queries? Why or why not?
+4. Should an Avalonia button directly execute database queries? Why or why not?
         No, since making an Avalonia button directly execute database queries would violate separation of concerns by mixing UI logic with data access and business logic. Doing so also directly exposes the database to client-side code.
 
-    5.  What part of your implementation represents the actual business operation requested by the actor?
+5.  What part of your implementation represents the actual business operation requested by the actor?
         The application service (BorrowEquipServiceA) represents the business operations requested by the actor. It handles validating the student, checking equipment availability, enforcing limits, and generating the borrowing record.
 
 ---
@@ -224,11 +225,12 @@ The project references Microsoft.Extensions.DependencyInjection, but there is cu
 composition root that uses it. MainWindow.axaml.cs constructs the three in-memory repositories
 and the MainViewModel directly with new:
 
-csharp
+```csharp
 var studentRepository = new InMemoryStudentRepository();
 var equipmentRepository = new InMemoryEquipmentRepository();
 var borrowingRepository = new InMemoryBorrowingRepository();
 var viewModel = new MainViewModel(studentRepository, equipmentRepository, borrowingRepository);
+```
 
 This keeps the singleton lifetime of the in-memory repositories correct for a single window (state
 is not lost because one MainWindow instance owns one set of repository instances), and it does
@@ -483,14 +485,14 @@ Only the layout and styling changed. Bindings, commands, and click handlers are 
 ### Prerequisites
 
 - .NET 10 SDK (the projects target `net10.0`)
-- PostgreSQL [your version] running locally
+- PostgreSQL 19 running locally
 - Git
 - EF Core CLI tool: `dotnet tool install --global dotnet-ef`
 - Optional: pgAdmin or psql to inspect the database
 
 ### Installation
 
-```
+```bash
 git clone [repo url]
 cd EquiBorrow
 dotnet restore
@@ -517,7 +519,7 @@ Option A: create `src/EquiBorrow.UI/appsettings.Local.json`:
 
 Option B (PowerShell, current terminal only):
 
-```
+```powershell
 $env:ConnectionStrings__EquiBorrow = "Host=localhost;Port=5432;Database=equiborrow;Username=postgres;Password=YOUR_PASSWORD"
 ```
 
@@ -529,7 +531,7 @@ EF Core creates the `equiborrow` database if it does not exist. The migrations a
 
 The app applies pending migrations automatically at startup. To apply them manually (set the environment variable from Option B in the same terminal first):
 
-```
+```bash
 dotnet ef database update --project src/EquiBorrow.Infrastructure --startup-project src/EquiBorrow.UI --context EquipmentBorrowingDbContext
 ```
 
@@ -541,7 +543,7 @@ After migrating, the app inserts sample data only if the students, equipment and
 
 ### Run
 
-```
+```bash
 dotnet run --project src/EquiBorrow.UI
 ```
 
@@ -581,3 +583,123 @@ changes; application and UI that use repository interfaces should remain unchang
 ## Laboratory Activity 5 - REST API and desktop client
 Setup, endpoints, tests, architecture decisions and the baseline record: see [docs/LAB5.md](docs/LAB5.md).
 
+---
+
+## Laboratory Activity 6 - Automated Verification and Regression Testing
+
+### Test Infrastructure Setup & Execution Instructions
+
+1. **PostgreSQL Prerequisites:** Ensure PostgreSQL 19 is running locally on `localhost:5432`, the `postgres` role has `LOGIN` and `CREATEDB` privileges, and the base `equiborrow_test` database exists (`TestDatabaseGuard` rejects any connection string whose database name does not contain `test` so the primary `equiborrow` database is never modified).
+2. **Run the Automated xUnit Suite (24 test methods covering all 22 `TC6` scenarios):**
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+. .\scripts\Use-TestDb.ps1
+dotnet test .\EquiBorrow.slnx --logger "trx;LogFileName=lab6-results.trx"
+```
+
+`TestDatabaseFixture` dynamically provisions an isolated `equiborrow_test_<random>` database, applies EF Core migrations, seeds the deterministic `TestDataset` (`S1`–`S4`, `E1`–`E7`) relative to fixed calendar date `D = 2026-11-30`, runs all 24 xUnit tests against the real ASP.NET Core HTTP pipeline and PostgreSQL 19, and drops the temporary database afterward.
+
+### Implementation Baseline Record
+
+| Field | Student Entry |
+| :--- | :--- |
+| **Authentic Lab 5 submitted commit, existing `lab5-submitted` tag, or verifiable snapshot** | Verified Lab 5 snapshot (`docs/LAB5.md`, `docs/baseline-record.md`, `docs/traceability-lab5.md`, `docs/test-execution-record.md`, and EF Core migration `20261118111549_AddConcurrencyToken`). |
+| **How the baseline was verified; missing history or limitations** | Verified 5-project Clean Architecture solution (`Domain`, `Application`, `Infrastructure`, `Api`, `UI`), EF Core migrations, and Lab 5 records in `/docs`. No xUnit test project existed in the Lab 5 snapshot. |
+| **Final Lab 6 commit and `lab6-submitted` tag** | Tag: `lab6-submitted` (created on final Lab 6 commit) |
+| **Test project(s), isolated PostgreSQL setup, fixture/reset and `D`** | **Test Project:** `tests/EquiBorrow.Tests/EquiBorrow.Tests.csproj` (`CatalogAndBorrowingTests.cs`, `HistoryAndCrudTests.cs`, `EdgeCaseIntegrationTests.cs`, `TransportAndPersistenceTests.cs` — 24 xUnit methods).<br>**Isolated DB & Clock:** `TestDatabaseFixture.cs` enforces `TestDatabaseGuard`, dynamically creates/drops a disposable `equiborrow_test_<random>` database on PostgreSQL 19, runs EF migrations, and resets `TestDataset` (`S1`–`S4`, `E1`–`E7`) relative to fixed calendar date `D = 2026-11-30`. |
+| **Significant refactoring and reproducible execution instructions** | **Refactoring:** Added explicit `xmin` projection to `FOR UPDATE` locking queries for PostgreSQL 19 row-version compatibility; configured `Testing` host environment in `TestDatabaseFixture` to skip `DatabaseInitializer` default sample seeding so `TestDataset.ResetAsync()` is the sole test seed; added `Contracts.cs` (`Api`) and `GetBorrowingService` / `GetEquipmentService` / `GetStudentService` (`Application`).<br>**Execution:** Start PostgreSQL 19, dot-source `. .\scripts\Use-TestDb.ps1`, and run `dotnet test .\EquiBorrow.slnx`. |
+
+### Cross-Laboratory Requirements Traceability Matrix
+
+| UC | BR | API | TC6 | Actual Test Implementation (`EquiBorrow.Tests`) | Execution Result | Evidence |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **UC-01** | BR-05–07, 10, 19 | API-01 | U01, E07 | `CatalogAndBorrowingTests.Catalog_returns_seeded_records_and_empty_list_without_changing_data`; `TransportAndPersistenceTests` (`E07a/b/c`) | Passed | `dotnet test` output (24/24 passed) |
+| **UC-02** | BR-10, 19 | API-01 | U02 | `CatalogAndBorrowingTests.Available_filter_includes_only_available_equipment_and_returns_empty_when_none` | Passed | `dotnet test` output (24/24 passed) |
+| **UC-03** | BR-08–11, 14–16, 19 | API-10, 13 | U03, E02, E03, E05, E07, E08 | `CatalogAndBorrowingTests.Single_checkout_returns_created_location_and_persists_with_fresh_context`; `EdgeCaseIntegrationTests` (`E02, E03, E05`); `TransportAndPersistenceTests` (`E07a/b/c, E08`) | Passed | `dotnet test` output + fresh `DbContext` readbacks |
+| **UC-04** | BR-14, 19 | API-14 | U04, U09 | `CatalogAndBorrowingTests.Active_borrowings_list_returns_related_students_and_excludes_returned_rows`; `CatalogAndBorrowingTests` (`TC6-U09`) | Passed | `dotnet test` output (24/24 passed) |
+| **UC-05** | BR-10, 13–14, 19 | API-12, 13 | U05, U14, E08 | `CatalogAndBorrowingTests` (`TC6-U05`); `HistoryAndCrudTests` (`TC6-U14`); `TransportAndPersistenceTests` (`TC6-E08`) | Passed | `dotnet test` output + fresh `DbContext` readbacks |
+| **UC-06** | BR-08–12, 14–16, 19 | API-11 | U06, E02–E05, E07 | `CatalogAndBorrowingTests` (`TC6-U06`); `EdgeCaseIntegrationTests` (`TC6-E02`–`E05`); `TransportAndPersistenceTests` (`TC6-E07a/b/c`) | Passed | `dotnet test` output + rollback/fresh DB checks |
+| **UC-07** | BR-14, 19 | API-03, 15 | U07 | `HistoryAndCrudTests` (`TC6-U07`) | Passed | `dotnet test` output (24/24 passed) |
+| **UC-08** | BR-14, 19 | API-07, 16 | U08, U16 | `HistoryAndCrudTests` (`TC6-U08`, `TC6-U16`) | Passed | `dotnet test` output (24/24 passed) |
+| **UC-09** | BR-17, 19 | API-14 | U09, E03 | `CatalogAndBorrowingTests` (`TC6-U09`); `EdgeCaseIntegrationTests` (`TC6-E03`) | Passed | `dotnet test` output (24/24 passed) |
+| **UC-12** | BR-01–02, 16, 19 | API-03, 04 | U12, E01, E08 | `HistoryAndCrudTests` (`TC6-U12`); `EdgeCaseIntegrationTests` (`TC6-E01`); `TransportAndPersistenceTests` (`TC6-E08`) | Passed | `dotnet test` output + fresh `DbContext` readbacks |
+| **UC-13** | BR-01–03, 14, 16, 19 | API-02, 03, 05, 15 | U13, E01, E06 | `HistoryAndCrudTests` (`TC6-U13`); `EdgeCaseIntegrationTests` (`TC6-E01`, `TC6-E06`) | Passed | `dotnet test` output (24/24 passed) |
+| **UC-14** | BR-04, 08, 13–14, 19 | API-06, 10, 12 | U14 | `HistoryAndCrudTests` (`TC6-U14`) | Passed | `dotnet test` output (24/24 passed) |
+| **UC-15** | BR-05–06, 10, 16, 19 | API-07, 08 | U15, E01, E08 | `HistoryAndCrudTests` (`TC6-U15`); `EdgeCaseIntegrationTests` (`TC6-E01`); `TransportAndPersistenceTests` (`TC6-E08`) | Passed | `dotnet test` output + fresh `DbContext` readbacks |
+| **UC-16** | BR-05–07, 10, 14, 16, 19 | API-07, 09, 16 | U16, E01, E06 | `HistoryAndCrudTests` (`TC6-U16`); `EdgeCaseIntegrationTests` (`TC6-E01`, `TC6-E06`) | Passed | `dotnet test` output (24/24 passed) |
+
+### API Contract Coverage Matrix (`API-01` to `API-16`)
+
+| API Contract | Automated Scenario(s) | Actual HTTP Test / Result / Evidence |
+| :--- | :--- | :--- |
+| **API-01** | U01, U02 | `CatalogAndBorrowingTests` (`TC6-U01`, `TC6-U02`) — **Passed** (HTTP 200 seeded/filtered/empty) |
+| **API-02** | U13 | `HistoryAndCrudTests` (`TC6-U13`) — **Passed** (HTTP 200 matching `ST-100` & empty non-match) |
+| **API-03** | U07, U12, U13 | `HistoryAndCrudTests` (`TC6-U07`, `TC6-U12`, `TC6-U13`) — **Passed** (HTTP 200 / 404) |
+| **API-04** | U12, E01 | `HistoryAndCrudTests` (`TC6-U12`), `EdgeCaseIntegrationTests` (`TC6-E01`) — **Passed** (HTTP 201 / 409) |
+| **API-05** | U13, E01, E06 | `HistoryAndCrudTests` (`TC6-U13`), `EdgeCaseIntegrationTests` (`TC6-E01`, `TC6-E06`) — **Passed** (HTTP 200 / 400 / 409) |
+| **API-06** | U14 | `HistoryAndCrudTests` (`TC6-U14`) — **Passed** (HTTP 200 eligibility restrict/permit) |
+| **API-07** | U08, U15, U16 | `HistoryAndCrudTests` (`TC6-U08`, `TC6-U15`, `TC6-U16`) — **Passed** (HTTP 200 / 404) |
+| **API-08** | U15, E01 | `HistoryAndCrudTests` (`TC6-U15`), `EdgeCaseIntegrationTests` (`TC6-E01`) — **Passed** (HTTP 201 / 409) |
+| **API-09** | U16, E01, E06 | `HistoryAndCrudTests` (`TC6-U16`), `EdgeCaseIntegrationTests` (`TC6-E01`, `TC6-E06`) — **Passed** (HTTP 200 / 400 / 409) |
+| **API-10** | U03, U14, E02, E03, E05, E07, E08 | `CatalogAndBorrowingTests` (`U03`), `HistoryAndCrudTests` (`U14`), `EdgeCaseIntegrationTests` (`E02, E03, E05`), `TransportAndPersistenceTests` (`E07, E08`) — **Passed** |
+| **API-11** | U06, E02–E05, E07 | `CatalogAndBorrowingTests` (`U06`), `EdgeCaseIntegrationTests` (`E02`–`E05`), `TransportAndPersistenceTests` (`E07`) — **Passed** |
+| **API-12** | U05, U14, E08 | `CatalogAndBorrowingTests` (`U05`), `HistoryAndCrudTests` (`U14`), `TransportAndPersistenceTests` (`E08`) — **Passed** |
+| **API-13** | U03, U05, E08 | `CatalogAndBorrowingTests` (`U03`, `U05`), `TransportAndPersistenceTests` (`E08`) — **Passed** |
+| **API-14** | U04, U09, E03 | `CatalogAndBorrowingTests` (`U04`, `U09`), `EdgeCaseIntegrationTests` (`E03`) — **Passed** |
+| **API-15** | U07, U13 | `HistoryAndCrudTests` (`TC6-U07`, `TC6-U13`) — **Passed** (HTTP 200 / 404) |
+| **API-16** | U08, U16 | `HistoryAndCrudTests` (`TC6-U08`, `TC6-U16`) — **Passed** (HTTP 200 / 404) |
+
+### Test Execution Record (`24` Automated Methods + `2` Manual Checks)
+
+| Test Case ID | Actual Test Implementation / Manual Method | Expected Result | Observed Result | Execution Status | Defect Ref | Correction | Retest Result | Evidence Location |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **TC6-U01** | `CatalogAndBorrowingTests` (xUnit + `WebApplicationFactory`) | HTTP 200 exact 7 items, then `[]`; no DB changes | Returned 7 seeded items and `[]` on empty DB; DB unchanged | **Passed** | `DEF-01` | Skipped default API seed in `Testing` host | **Passed** (24/24) | `dotnet test` output |
+| **TC6-U02** | `CatalogAndBorrowingTests` (xUnit + `WebApplicationFactory`) | HTTP 200 `E2, E3, E6, E7` only, then `[]` | Returned only available items and `[]` when none available | **Passed** | `DEF-01` | Skipped default API seed in `Testing` host | **Passed** (24/24) | `dotnet test` output |
+| **TC6-U03** | `CatalogAndBorrowingTests` (xUnit + fresh `DbContext`) | HTTP 201 + `Location`; GET 200; fresh DB `S4/E2` active & `E2` unavailable | Returned 201 + `Location`, GET 200, and fresh DB readback matched | **Passed** | `DEF-02` | Selected `xmin` explicitly in locking queries | **Passed** (24/24) | `dotnet test` output |
+| **TC6-U04** | `CatalogAndBorrowingTests` (xUnit + `WebApplicationFactory`) | HTTP 200 `E1, E4, E5` with students; `E3` excluded | Returned active records only with matching student details | **Passed** | `DEF-01` | Isolated test seed via `TestDataset.ResetAsync` | **Passed** (24/24) | `dotnet test` output |
+| **TC6-U05** | `CatalogAndBorrowingTests` (xUnit + fresh `DbContext`) | HTTP 200 Returned dated `D`, `E1` available; repeat returns 409 | Transitioned to `Returned`, freed `E1`, rejected repeat with 409 | **Passed** | `DEF-02` | Fixed PostgreSQL 19 `xmin` row-version query | **Passed** (24/24) | `dotnet test` output |
+| **TC6-U06** | `CatalogAndBorrowingTests` (xUnit + fresh `DbContext`) | HTTP 201 with 2 borrowings; both `E2/E6` unavailable in fresh DB | Created 2 active borrowings atomically; both items unavailable | **Passed** | `DEF-02` | Fixed PostgreSQL 19 `xmin` row-version query | **Passed** (24/24) | `dotnet test` output |
+| **TC6-U07** | `HistoryAndCrudTests` (xUnit + `WebApplicationFactory`) | HTTP 200 `S1` (active `E1`, returned `E3`), `S4` `[]`; missing 404 | Verified associations, statuses, `[]` for `S4`, and 404 for unknown | **Passed** | — | — | — | `dotnet test` output |
+| **TC6-U08** | `HistoryAndCrudTests` (xUnit + `WebApplicationFactory`) | HTTP 200 `E1` (`S1` active), `E3` (`S1` returned), `E2` `[]`; missing 404 | Verified item history relationships, `[]` for `E2`, and 404 for unknown | **Passed** | — | — | — | `dotnet test` output |
+| **TC6-U09** | `CatalogAndBorrowingTests` (xUnit + `WebApplicationFactory`) | HTTP 200 partial search, status filters, sorting, `[]`, ID tie-break | All search/filter/sort combinations and ID tie-breaks matched | **Passed** | — | — | — | `dotnet test` output |
+| **TC6-U12** | `HistoryAndCrudTests` (xUnit + fresh `DbContext`) | HTTP 201 generated ID, `Location`, `eligible=true`; GET 200; durable row | Created `ST-500`, followed `Location` (200), verified in fresh DB | **Passed** | — | — | — | `dotnet test` output |
+| **TC6-U13** | `HistoryAndCrudTests` (xUnit + fresh `DbContext`) | Search 200 (`S1` / `[]`); PUT updates fields; ID & history FKs intact | Search, PUT update, and foreign-key preservation verified | **Passed** | — | — | — | `dotnet test` output |
+| **TC6-U14** | `HistoryAndCrudTests` (xUnit + fresh `DbContext`) | Restrict `S1` (200) -> issue 409 -> return `E1` (200) -> permit (200) -> issue 201 | Verified full restriction, return allowance, and re-enabled issue | **Passed** | `DEF-02` | Fixed PostgreSQL 19 `xmin` row-version query | **Passed** (24/24) | `dotnet test` output |
+| **TC6-U15** | `HistoryAndCrudTests` (xUnit + fresh `DbContext`) | POST `EQ-008` -> 201 (`available=true`); duplicate `EQ-001` -> 409 | Created `EQ-008` cleanly; rejected duplicate `EQ-001` with 409 | **Passed** | — | — | — | `dotnet test` output |
+| **TC6-U16** | `HistoryAndCrudTests` (xUnit + fresh `DbContext`) | Edit `E1` descriptive field -> 200; `IsAvailable` & history intact | Updated details without altering `IsAvailable=false` or history | **Passed** | — | — | — | `dotnet test` output |
+| **TC6-E01** | `EdgeCaseIntegrationTests` (xUnit + direct PostgreSQL SQL) | Case/whitespace duplicates return 409; direct SQL duplicate rejected | API returned 409; direct PostgreSQL insert threw unique violation | **Passed** | — | — | — | `dotnet test` output |
+| **TC6-E02** | `EdgeCaseIntegrationTests` (xUnit + fresh `DbContext`) | `S3+E2` (201, count 3); `S1+E2/E6` (201, count 3); `S3+E2/E6` (409, 0 writes) | Exact-limit checkouts succeeded; over-limit rejected atomically | **Passed** | `DEF-02` | Fixed PostgreSQL 19 `xmin` row-version query | **Passed** (24/24) | `dotnet test` output |
+| **TC6-E03** | `EdgeCaseIntegrationTests` (xUnit + fresh `DbContext`) | 400 invalid JSON/fields/date; 404 missing/unknown; 405 wrong method; 409 conflict | All protocol status codes matched and DB remained unchanged | **Passed** | — | — | — | `dotnet test` output |
+| **TC6-E04** | `EdgeCaseIntegrationTests` (`FaultInjectionInterceptor` + fresh DB) | Fault after write returns safe 500; fresh DB shows full rollback | Safe 500 returned; fresh DB confirmed zero writes and unchanged `E2/E6` | **Passed** | `DEF-02` | Fixed PostgreSQL 19 `xmin` row-version query | **Passed** (24/24) | `dotnet test` output |
+| **TC6-E05** | `EdgeCaseIntegrationTests` (xUnit + direct PostgreSQL SQL) | First checkout 201; stale request 409; direct SQL active duplicate rejected | Stale checkout returned 409; direct SQL duplicate active row rejected | **Passed** | `DEF-02` | Fixed PostgreSQL 19 `xmin` row-version query | **Passed** (24/24) | `dotnet test` output |
+| **TC6-E06** | `EdgeCaseIntegrationTests` (xUnit + fresh `DbContext`) | Clear optional -> 200 (`NULL` in DB); blank required/`isAvailable` -> 400; dup -> 409 | Optional fields cleared to `NULL`; protected/invalid edits returned 400 | **Passed** | — | — | — | `dotnet test` output |
+| **TC6-E07** | `TransportAndPersistenceTests` (`E07a`, `E07b`, `E07c` + fresh DB) | `E07a`: transport error (no HTTP status); `E07b`: safe 500; `E07c`: unknown outcome, no retry, fresh DB verified | All three subcases (`E07a`, `E07b`, `E07c`) verified client behavior & DB state | **Passed** | — | — | — | `dotnet test` output |
+| **TC6-E08** | `TransportAndPersistenceTests` (disposed contexts + host restart) | Persisted create/borrow/return survive disposed contexts & API host restart | Fresh connections and recreated host returned 200 with exact persisted state | **Passed** | `DEF-02` | Fixed PostgreSQL 19 `xmin` row-version query | **Passed** (24/24) | `dotnet test` output |
+| **MA6-01** | Supervised manual UI run (`EquiBorrow.Api` + `EquiBorrow.UI`) | Responsive UI with loading indicator; clean recovery on API stop/restart | Window stayed responsive without crashing; displayed `"Cannot reach the EquiBorrow API at http://localhost:5000/. Check that the API is running, then retry."` with enabled Retry button and recovered cleanly on API restart | **Passed** | — | — | — | Avalonia UI manual acceptance session |
+| **MA6-02** | Standalone API + OpenAPI + `EquiBorrow.UI` + source check | Standalone API/OpenAPI works; external mutation reflects in UI; zero `DbContext` in UI | Verified standalone `http://localhost:5000/openapi/v1.json` (OpenAPI 3.1.1) and `/api/v1/equipment`; external API changes reflected on UI refresh; `EquiBorrow.UI` has zero `DbContext` dependencies | **Passed** | — | — | — | Browser OpenAPI/API capture + `EquiBorrow.UI.csproj` |
+
+### Defect and Regression Evidence Log
+
+#### Defect `DEF-01`: Test Host Double-Seeding (`Expected: 7, Actual: 13`)
+* **Defect ID and affected TC6 / UC / BR / API:** `DEF-01` — Affects `TC6-U01`, `TC6-U02`, `TC6-U04` / `UC-01`, `UC-02`, `UC-04` / `BR-05`–`07`, `BR-10`, `BR-14` / `API-01`, `API-14`.
+* **Environment, deterministic data / `D`, reproduction:** Windows 11, .NET 10 SDK, PostgreSQL 19 (`equiborrow_test_<random>`), fixed clock `D = 2026-11-30`. Run `CatalogAndBorrowingTests.Catalog_returns_seeded_records_and_empty_list_without_changing_data` before test-host environment isolation.
+* **Expected vs observed; likely layer and diagnostic evidence:** Expected `7` deterministic equipment records (`EQ-001`–`EQ-007`); observed `13` records (`EQ-104`, `eq-001`, `EQ-101`, etc.). **Layer:** Infrastructure / Test Hosting (`DatabaseInitializer` vs `TestDatabaseFixture`). When `WebApplicationFactory` booted `Program.cs`, `DatabaseInitializer.InitializeAsync()` inserted the 6 default sample records alongside `TestDataset.ResetAsync()`'s 7 test records.
+* **Correction or reason unresolved; revision:** Updated `TestDatabaseFixture` and API startup so `Testing` host environments skip `DatabaseInitializer`'s default sample seed and replace `IDbContextFactory` with one explicitly bound to the fixture's disposable database, leaving `TestDataset.ResetAsync()` as the sole seed.
+* **Targeted retest and broader regression results:** Targeted retest passed (`Expected: 7, Actual: 7`); full regression run passed `24/24` tests (`0 failed, 0 skipped`).
+* **Fresh PostgreSQL readback / HTTP / UI / source evidence locations:** `tests/EquiBorrow.Tests/TestDatabaseFixture.cs`, `src/EquiBorrow.Api/Program.cs`, and `dotnet test` execution summary.
+
+#### Defect `DEF-02`: PostgreSQL 19 `SELECT *` Omitting `xmin` System Column During Locking Queries (`500 InternalServerError`)
+* **Defect ID and affected TC6 / UC / BR / API:** `DEF-02` — Affects `TC6-U03`, `TC6-U05`, `TC6-U06`, `TC6-U14`, `TC6-E02`, `TC6-E04`, `TC6-E05`, `TC6-E08` / `UC-03`, `UC-05`, `UC-06`, `UC-14` / `BR-08`–`16` / `API-10`, `API-11`, `API-12`.
+* **Environment, deterministic data / `D`, reproduction:** Windows 11, .NET 10 SDK, PostgreSQL 19 (`equiborrow_test_<random>`), fixed clock `D = 2026-11-30`. Submit `POST /api/v1/borrowings` (`Single_checkout_returns_created_location_and_persists_with_fresh_context`).
+* **Expected vs observed; likely layer and diagnostic evidence:** Expected HTTP `201 Created`; observed HTTP `500 InternalServerError`. **Layer:** Infrastructure / Persistence (`EfEquipmentRepository` / `EfStudentRepository` / `EfBorrowingRepository` raw SQL locking queries). PostgreSQL 19's `SELECT *` omits the hidden `xmin` system column required by EF Core's `UseXminAsConcurrencyToken()` row-version mapping, causing materialization failure during `FOR UPDATE` locking queries.
+* **Correction or reason unresolved; revision:** Updated the raw `FOR UPDATE` locking queries in the EF repositories to explicitly project `"xmin"` alongside the entity columns so EF Core materializes row versions cleanly on PostgreSQL 19.
+* **Targeted retest and broader regression results:** Targeted checkout retest passed (`201 Created` + fresh DB readback); full regression suite passed `24/24` tests (`0 failed, 0 skipped`).
+* **Fresh PostgreSQL readback / HTTP / UI / source evidence locations:** `src/EquiBorrow.Infrastructure/Repositories/` and `dotnet test` execution summary (`24 passed, 0 failed`).
+
+### Demonstration and Acceptance Checklist
+- [x] All 22 automated objectives (`24` xUnit methods) and `API-01`–`API-16` have identifiable assertions and passing execution results.
+- [x] Isolated fixtures, genuine PostgreSQL 19 constraints, independent rollback readback, automated fresh-connection checks, and host restart verification are demonstrated.
+- [x] `MA6-01` and `MA6-02` show responsive desktop behavior and the independent API/HTTP boundary.
+- [x] Defects (`DEF-01`, `DEF-02`), corrections, and retests are honestly recorded.
+- [x] Traceability, baseline/final revision (`lab6-submitted`), README, and evidence are complete.
